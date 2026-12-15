@@ -20,6 +20,13 @@ void fragment(){
     lane=min(lane,min(abs(p.y+18.)-1.89,abs(p.y-16.)-1.85));
     lane=min(lane,min(abs(p.x+19.),abs(p.x-17.))-1.64);
     lane=min(lane,d-8.7);
+    // Warm cobblestone apron under the Fruit Bazaar stalls (x: 4.5..10.8, z: 0.6..12.6)
+    vec2 baz=abs(p-vec2(7.6,6.6))-vec2(3.15,6.0);
+    float baz_d=length(max(baz,0.))+min(max(baz.x,baz.y),0.);
+    lane=min(lane,baz_d);
+    // Cozy stone path skirting the east & south bank of Lotus Pond (-18, 10)
+    float pond_ring=length(p-vec2(-16.0,11.6))-4.35;
+    lane=min(lane,pond_ring);
     if (lane>.45 || length(p)>36.) discard;
     vec2 t=p/vec2(.586,.364);
     float n=noise(p*1.87);

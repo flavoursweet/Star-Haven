@@ -1,6 +1,6 @@
 """Windbell model kit. Run in Blender background with --factory-startup --python."""
 import bpy, random, math
-from math import sin,cos,pi,tau
+from math import sin,cos,pi,tau,fmod
 from mathutils import Vector as V
 from pathlib import Path
 random.seed(1412)
@@ -14,7 +14,8 @@ def face(ps,c):
     verts.extend((x,-z,y) for x,y,z in ps)
     faces.append(tuple(range(n,len(verts))))
     colors.append(c)
-def save(name):
+def save(name,smooth_above=None):
+    import bmesh
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(verts,[],faces)
     color=mesh.color_attributes.new(name="Col",type="BYTE_COLOR",domain="CORNER")
@@ -22,6 +23,17 @@ def save(name):
     for poly,c in zip(mesh.polygons,colors):
         if c not in palette: palette[c]=[v/255 for v in bytes.fromhex(c)]+[1.]
         for i in poly.loop_indices:color.data[i].color_srgb=palette[c]
+    if smooth_above is not None:
+        bm=bmesh.new()
+        bm.from_mesh(mesh)
+        weld=[v for v in bm.verts if v.co.z>=smooth_above]
+        if weld:
+            bmesh.ops.remove_doubles(bm,verts=weld,dist=0.002)
+        for f in bm.faces:
+            if len(f.verts)>=4 and sum(v.co.z for v in f.verts)/len(f.verts)>=smooth_above:
+                f.smooth=True
+        bm.to_mesh(mesh)
+        bm.free()
     mesh.update()
     obj=bpy.data.objects.new(name,mesh)
     bpy.context.collection.objects.link(obj)
@@ -154,12 +166,29 @@ def timberwork(w,h,z,lab,clinic,roof):
         box(side*(w+.09),3.29,0,.15,.13,5.06,oak)
         for j in [-1,1]:
             box(side*(w+.18),1.29,j*1.17,.36,.16,1.49,ivory)
+            box(side*(w+.29),1.07,j*1.17,.32,.30,1.26,oak)
+            for fk in range(-2,3):
+                ball(side*(w+.33),1.33,j*1.17+fk*.22,.16,.16,.16,random.choice(['498444','6baf43','2c7a4d']),6)
+                ball(side*(w+.42),1.38,j*1.17+fk*.22,.085,.085,.085,random.choice(['ff85a2','fff6d6','ffca42','f79ad3']),6)
             for k in [-1,1]:
                 box(side*(w+.12),2.17,j*1.17+k*.78,.14,1.46,.24,roof[1])
+                for sl in range(4):
+                    box(side*(w+.18),1.68+sl*.31,j*1.17+k*.78,.06,.04,.20,wood)
             box(side*1.57,2.27,-z-.13,.98,1.33,.19,blue)
             box(side*1.57,2.27,-z-.24,.08,1.29,.07,cream)
             box(side*1.57,2.27,-z-.24,1.05,.083,.08,cream)
             box(side*1.57,1.57,-z-.18,1.36,.14,.43,sand)
+            for k in [-1,1]:
+                box(side*1.57+k*.64,2.27,-z-.14,.22,1.31,.14,roof[1])
+            box(side*1.57,1.33,-z-.32,1.16,.28,.34,oak)
+            for fk in range(-2,3):
+                ball(side*1.57+fk*.22,1.56,-z-.36,.14,.14,.14,random.choice(['498444','6baf43']),6)
+                if fk%2==0: ball(side*1.57+fk*.22,1.64,-z-.43,.08,.08,.08,random.choice(['ff85a2','fff6d6','ffca42']),6)
+        cyl(side*(w-.45),.02,-z-.36,.28,.64,oak,n=10)
+        for by in [.16,.48]: cyl(side*(w-.45),by,-z-.36,.30,.05,wood,n=10)
+        for vi in range(5):
+            ball(side*(w+.08),.6+vi*.58,sin(vi*1.3)*.32,.18,.22,.22,'3c8647' if vi%2 else '5ca342',6)
+            if vi%2==1: ball(side*(w+.18),.62+vi*.58,sin(vi*1.3)*.32,.08,.08,.08,'ff89a8',6)
         # Copper gutters and water pipes
         cyl(side*w,.2,z-.18,.075,h-.28,'af7349',n=8)
         for y in [.6,2.18,3.4]:cyl(side*w,y,z-.18,.099,.086,gold,n=8)
@@ -308,7 +337,19 @@ def house(name,roof,accent,lab=False,clinic=False):
                 for i in range(10):
                     box(s*(.05+i*.155),4.17-.41*sin(i*pi/9),z+.37,.24,.17,.18,mint)
             bell(0,3.65,z+.53,.3)
-    else:window(0,h-.3,z+.16,.55,.69,glass)
+    else:
+        window(0,h-.3,z+.16,.55,.69,glass)
+        if name=='cider':
+            for ai in range(7):
+                box((ai-3)*.36,2.14,z+.66,.35,.12,.92,reds[1] if ai%2==0 else ivory)
+        elif name=='ink':
+            disc(0,h+1.26,z+.24,.36,gold,.08)
+            disc(0,h+1.26,z+.30,.28,blue,.07)
+            star(0,h+1.26,z+.38,.20)
+        elif name=='herb':
+            for hi in range(-4,5):
+                ball(hi*.34,3.52-.24*cos(hi*.35),z+.30,.19,.17,.16,'428c45' if hi%2 else '65ac46',6)
+                if hi%2==0: ball(hi*.34,3.54-.24*cos(hi*.35),z+.42,.08,.08,.08,'ffd454' if hi%4 else 'ff85a2',6)
     timberwork(w,h,z,lab,clinic,roof)
     save(name)
 teals=['349c8e','50b398','3aa493','278882']
@@ -476,6 +517,101 @@ for i in range(7):
     disc(x,1.697,.855,.067,ivory,.026,7)
 emblem(0,.536,1.131,.437,red)
 save('market')
+# Second bazaar stall variant: Teal-cream floral tea & pastry stall (breaks visual repetition)
+for s in [-1,1]:
+    for t in [-1,1]:box(s*1.59,1.4,t*.87,.145,2.8,.145,wood)
+box(0,.45,.56,3.48,.9,.99,oak)
+for i in range(16):box(i*.21-1.57,.44,1.07,.188,.86,.08,'e8cfa6' if i%2 else sand)
+box(0,.92,.57,3.68,.13,1.29,wood)
+for i in range(12):
+    x=(i-5.5)*.314
+    c=ivory if i%2 else mint
+    line((x,3.22,-.95),(x,2.57,1.31),.13,c,6)
+    prism([(x-.157,3.22,-.95),(x-.157,2.57,1.31),(x-.157,2.45,1.31),(x-.157,3.1,-.95)],[(x+.157,3.22,-.95),(x+.157,2.57,1.31),(x+.157,2.45,1.31),(x+.157,3.1,-.95)],c)
+    disc(x,2.45,1.22,.158,c)
+    if i%4==1:bell(x,2.04,.78,.17)
+for cx,col in [(-1.15,'ff8aa8'),(-.42,'ffd557'),(.42,'86e0c8'),(1.15,'ffa654')]:
+    cyl(cx,.98,.58,.29,.26,sand,.24,10)
+    for k in range(5):
+        a=k*tau/5
+        ball(cx+.15*cos(a),1.31,.58+.15*sin(a),.13,.13,.13,col if k%2 else '529c46',7)
+    ball(cx,1.38,.58,.15,.14,.15,col,7)
+box(0,1.485,.71,3.32,.12,.39,oak)
+for i in range(6):
+    x=(i-2.5)*.45
+    cyl(x,1.55,.74,.14,.28,[mint,shine,'ff8aa8',blue][i%4],.11,10)
+    ball(x,1.86,.74,.08,.08,.08,gold,8)
+for j in [-1,1]:
+    cyl(j*1.46,.02,1.24,.28,.54,oak,n=10)
+    ball(j*1.46,.62,1.24,.24,.18,.24,'55a147',7)
+    ball(j*1.46,.74,1.24,.14,.12,.14,'ff85a8' if j<0 else shine,7)
+disc(0,.54,1.13,.44,wood)
+disc(0,.54,1.19,.39,gold)
+disc(0,.54,1.22,.33,mint)
+star(0,.54,1.29,.22)
+save('market_tea')
+# Carved fairytale stone vista stele (replaces plain white cylinder post)
+for y,r,h,c in [(0,.68,.22,sand),(.22,.56,.26,cream),(.48,.42,.92,ivory),(1.40,.49,.16,sand),(1.56,.44,.12,gold)]:
+    cyl(0,y,0,r,h,c,r*.94,8)
+for i in range(4):
+    a=i*pi/2
+    box(.41*cos(a),.94,.41*sin(a),.14,.78,.14,sand,a)
+    star(.45*cos(a),.94,.45*sin(a),.16)
+for i in range(18):
+    a=-pi*.35+i*pi*1.7/18
+    b=-pi*.35+(i+1)*pi*1.7/18
+    line((.52*cos(a),2.05+.52*sin(a),0),(.52*cos(b),2.05+.52*sin(b),0),.038,gold,6)
+for i in range(10):
+    a=i*tau/10
+    ball(.66*cos(a),.14,.66*sin(a),.16,.14,.16,'4a8c44' if i%2 else '68ad44',6)
+    if i%2==0: ball(.68*cos(a),.24,.68*sin(a),.08,.07,.08,random.choice(['ff88a8','fff6d2','ffcb45']),6)
+save('stele')
+# Sculpted lotus pond shoreline kit: natural layered stones, wooden dock deck, rockery & cattails
+for i in range(28):
+    a=i*tau/28
+    if .58<a<1.26: continue
+    rad=3.54+sin(i*2.7)*.14
+    sx=.54+random.uniform(-.10,.22)
+    sy=.24+random.uniform(.02,.28)
+    sz=.46+random.uniform(-.08,.18)
+    col=['d9c4a3','bfa588','a39484','e6d3b1'][i%4]
+    ball(rad*cos(a),sy*.55,rad*sin(a),sx,sy,sz,col,9,a)
+    if i%3==0:
+        ball((rad+.22)*cos(a),sy*.95,(rad+.22)*sin(a),sx*.55,sy*.55,sz*.55,'599b47',7)
+for pi_i in range(7):
+    t=(pi_i-3)*.34
+    px=cos(.92)*3.18-sin(.92)*t
+    pz=sin(.92)*3.18+cos(.92)*t
+    box(px,.22,pz,1.45,.11,.28,oak if pi_i%2 else 'b06a41',-.92)
+for s in [-1,1]:
+    px=cos(.92)*2.65-sin(.92)*(s*1.08)
+    pz=sin(.92)*2.65+cos(.92)*(s*1.08)
+    cyl(px,0,pz,.09,.82,wood,n=8)
+    ball(px,.86,pz,.12,.12,.12,gold,8)
+for bx,by,bz,rx,ry,rz,col in [(-2.9,.42,-2.2,.95,.68,.88,'8f8c82'),(-2.4,.85,-1.9,.64,.55,.58,'a59f92'),(-3.3,.28,-1.5,.68,.42,.62,'7c8279')]:
+    ball(bx,by,bz,rx,ry,rz,col,9)
+    ball(bx,by+ry*.62,bz,rx*.65,ry*.32,rz*.65,'539848',7)
+for i in range(18):
+    a=1.65+i*tau*0.68/18
+    r=3.35+random.uniform(-.15,.28)
+    rx,rz=r*cos(a),r*sin(a)
+    for k in range(3):
+        h=random.uniform(.68,1.25)
+        ox,oz=rx+random.uniform(-.18,.18),rz+random.uniform(-.18,.18)
+        line((ox,.12,oz),(ox+cos(a)*.14,h,oz+sin(a)*.14),.028,'448b42' if k else '5ea348',5,.012)
+        if k==0 and i%2==0:
+            cyl(ox+cos(a)*.12,h-.24,oz+sin(a)*.12,.052,.22,'7a4730',n=6)
+for i in range(13):
+    a=i*2.38
+    r=1.05+fmod(i*.71,1.65)
+    lx,lz=r*cos(a),r*sin(a)
+    cyl(lx,.215,lz,.36+random.uniform(-.06,.11),.035,'52a64c' if i%2 else '6bbd54',n=10)
+    if i%2==0:
+        for p_k in range(6):
+            pa=p_k*tau/6
+            ball(lx+.13*cos(pa),.285,lz+.13*sin(pa),.10,.06,.07,'ff9ec4' if i%4 else 'fff2f7',6,pa)
+        ball(lx,.305,lz,.07,.06,.07,shine,6)
+save('pond_shore')
 # Flowering street trees. Painted crown interiors with a fringe of folded leaves.
 def leaf(x,y,z,r,a,c):
     p=V((x,y,z)); u=V((cos(a),random.uniform(-.45,1.12),sin(a))).normalized()*r
@@ -484,7 +620,7 @@ def leaf(x,y,z,r,a,c):
     face([p,p+u*.47-v,m],c);face([m,p+u*.47-v,p+u],c)
     face([p,m,p+u*.47+v],c);face([m,p+u,p+u*.47+v],c)
 def flowering_tree(cherry):
-    tones=(['b14066','e06083','ff97ad','ffc0bd','ffe1ca'] if cherry else ['26674c','428041','77aa41','a5ca43','cee66c'])
+    tones=(['d46387','ec82a2','ffa8be','ffc9d4','ffe8e0'] if cherry else ['337a52','4f9446','7eb346','acd14b','d4ea72'])
     line((0,0,0),(.14,1.48,0),.425,wood,10,.262)
     line((.14,1.48,0),(-.24,3.4,0),.268,oak,10,.13)
     for i in range(7):
@@ -498,7 +634,7 @@ def flowering_tree(cherry):
         r=1.68*math.sqrt(1-((j+1)/18)**2)
         x=r*cos(a);y=3.12+j*.145+.25*sin(3.1*a);z=r*sin(a)
         level=min(3,j//5)
-        ball(x,y,z,1.17,1.003,1.16,tones[level],10)
+        ball(x,y,z,1.17,1.003,1.16,tones[level],12)
         for i in range(34):
             t=i*2.4
             h=random.uniform(-.65,1)
@@ -513,7 +649,7 @@ def flowering_tree(cherry):
                 disc(u,v,w+.03,.046,shine,.023,5)
 for name in ['tree','cherry']:
     flowering_tree(name=='cherry')
-    save(name)
+    save(name,smooth_above=2.15)
 # Low hedges, split rails and shaded meadow patches
 for i in range(11):
     x=i*.251-1.25
@@ -656,13 +792,13 @@ disc(0,0,.464,.47,blue)
 star(0,0,.579,.391)
 save('sails')
 # Distant silhouettes avoid drawing the leaf fringe, window boxes and shingles twice.
-for name,tones in [('tree',['2f7743','70a53e','9bc64e']),('cherry',['c64272','fa859e','ffc0c4'])]:
+for name,tones in [('tree',['3c8a4f','7ab344','a8d154']),('cherry',['d95f89','ff93ac','ffccd4'])]:
     cyl(0,0,0,.372,3.72,wood,.18,7)
     for i in range(10):
         a=i*2.397
         r=1.52*math.sqrt(1-((i+1)/10)**2)
-        ball(cos(a)*r,3.21+i*.26,sin(a)*r,1.44,1.28,1.44,tones[i//4],8)
-    save(name+'_far')
+        ball(cos(a)*r,3.21+i*.26,sin(a)*r,1.44,1.28,1.44,tones[i//4],10)
+    save(name+'_far',smooth_above=2.15)
 for name,roof in [('cider',reds),('ink',blues),('herb',teals)]:
     box(0,1.915,0,6.2,3.83,5.1,cream)
     for y in [.23,3.57]:box(0,y,0,6.36,.33,5.26,sand)

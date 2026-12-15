@@ -3,6 +3,7 @@ extends CanvasLayer
 const WorldMapCanvas=preload("res://ui/world_map_view.gd")
 const MinimapCanvas=preload("res://ui/minimap_view.gd")
 const WorldLayoutData=preload("res://world/world_layout.gd")
+const BattleDataRef=preload("res://core/battle_data.gd")
 const NAVY="173854"
 const INK="1c4157"
 const MINT="116b63"
@@ -24,9 +25,20 @@ var hp_me: Label
 var hp_them: Label
 var bar_me: Panel
 var bar_them: Panel
-var special: Button
+var shield_me: Panel
+var shield_them: Panel
+var shield_lbl_me: Label
+var shield_lbl_them: Label
+var status_box_me: Control
+var status_box_them: Control
+var intent_panel: Panel
 var intent: Label
+var intent_sub: Label
 var report: Label
+var passive_lbl: Label
+var energy_lbl: Label
+var skill_btns=[]
+var special: Button
 var font=SystemFont.new()
 var bold=SystemFont.new()
 var game
@@ -262,78 +274,155 @@ func modal(w,h):
 	return panel(overlay,(1280-w)/2,(720-h)/2,w,h,"fff9e9",30,"ffffff",3,10)
 
 func collection():
-	var p=modal(872,412)
-	label(p,"星灵图鉴",38,22,260,45,28,INK,true,0)
-	label(p,"已结识  %d / 4    ·    点击伙伴即可换上场"%game.friends.size(),40,70,610,28,16,"537180",false,0)
-	button(p,"返回探索",700,30,136,46,game.close_book,NAVY,WHITE)
+	var p=modal(896,456)
+	label(p,"星灵图鉴",38,20,260,42,28,INK,true,0)
+	label(p,"已结识  %d / 4    ·    草克水 · 水克火 · 火克草 · 花系灵巧，点击换上场"%game.friends.size(),40,64,650,26,15,"537180",false,0)
+	button(p,"返回探索",724,26,136,46,game.close_book,NAVY,WHITE)
 	for i in 4:
 		var active=game.chosen==i
 		var owned=game.friends.has(i)
-		var card=panel(p,32+i*204,120,194,260,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
-		badge(card,45,8,104,i)
-		label(card,NAMES[i],0,116,194,39,23,INK,true)
-		label(card,TRAITS[i],0,156,194,32,15,"467074")
-		var act=button(card,"同行中" if active else ("一起出发" if owned else "尚未结识"),19,197,156,44,game.choose.bind(i),MINT,WHITE,17)
+		var pd=BattleDataRef.get_pet(i)
+		var ti=BattleDataRef.get_type_info(pd["type"])
+		var card=panel(p,28+i*212,108,202,320,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
+		badge(card,49,8,104,i)
+		var tp=panel(card,146,12,44,24,ti["color"],10)
+		label(tp,ti["label"],0,0,44,24,13,INK,true)
+		label(card,pd["name"],0,114,202,34,22,INK,true)
+		label(card,"血%d 攻%d 防%d 速%d"%[pd["hp"],pd["atk"],pd["def"],pd["spd"]],0,148,202,24,13,"526d78",true)
+		label(card,"特性 · "+pd["passive_name"],0,174,202,24,14,"116b63",true)
+		var pdesc=Label.new()
+		rect(pdesc,card,12,198,178,54)
+		pdesc.text=pd["passive_desc"]
+		pdesc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		pdesc.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		pdesc.add_theme_font_override("font",font)
+		pdesc.add_theme_font_size_override("font_size",12)
+		pdesc.add_theme_color_override("font_color",Color("466870"))
+		var act=button(card,"同行中" if active else ("一起出发" if owned else "尚未结识"),21,260,160,44,game.choose.bind(i),MINT,WHITE,16)
 		act.disabled=active or not owned
 
 func duel():
 	world.hide()
 	energy.clear()
+	skill_btns.clear()
 	battle=rect(Control.new(),base,0,0,1280,720)
+	var p_data=BattleDataRef.get_pet(game.chosen)
+	var e_data=BattleDataRef.get_pet(game.opponent)
+	var eng=game.battle_engine
 	for i in 2:
-		var p=panel(battle,39 if i==0 else 865,36,376,100,"133651f2",23,"ffffff99",2,6)
-		var k=game.chosen if i==0 else game.opponent
-		badge(p,12,12,72,k)
-		label(p,NAMES[k],97,11,130,43,23,WHITE,true,0)
-		var value=label(p,"",238,11,109,43,19,"fff1cb",true,2)
-		panel(p,97,61,250,15,"0f263d",8)
-		var bar=panel(p,97,61,250,15,"54dda9" if not i else "ff9563",8)
+		var u=eng.player if i==0 else eng.enemy
+		var pd=p_data if i==0 else e_data
+		var ti=BattleDataRef.get_type_info(pd["type"])
+		var p=panel(battle,34 if i==0 else 850,20,396,120,"133651ee",22,"ffffff99",2,6)
+		badge(p,12,12,70,pd["id"])
+		label(p,pd["name"],92,8,120,34,22,WHITE,true,0)
+		var tp=panel(p,206,13,40,24,ti["color"],10)
+		label(tp,ti["label"],0,0,40,24,13,INK,true)
+		var value=label(p,"",250,8,132,34,18,"fff1cb",true,2)
+		panel(p,92,48,290,14,"0f263d",7)
+		var bar=panel(p,92,48,290,14,"54dda9" if i==0 else "ff9060",7)
+		var sh_bar=panel(p,92,48,0,14,"8cefff",7)
+		var sh_lbl=label(p,"",294,65,88,22,13,"9cf4ff",true,2)
+		label(p,"攻%d  防%d  速%d"%[u["atk"],u["def"],u["spd"]],92,65,196,22,13,"b9d9e6",false,0)
+		var st_box=rect(Control.new(),p,92,90,292,24)
 		if i==0:
-			hp_me=value
-			bar_me=bar
+			hp_me=value; bar_me=bar; shield_me=sh_bar; shield_lbl_me=sh_lbl; status_box_me=st_box
 		else:
-			hp_them=value
-			bar_them=bar
-	var p=panel(battle,448,37,384,65,"fff7dd",23,"ffffff",2,4)
-	intent=label(p,"",0,0,384,65,20,INK,true)
-	panel(battle,163,541,954,154,"133651f5",27,"ffffff6b",2,7)
-	report=label(battle,"",195,551,579,40,18,WHITE,true,0)
-	label(battle,"星能",790,551,64,40,17,"ffdf94",true)
-	for j in 3:
-		var socket=panel(battle,861+j*76,564,68,15,"091f34",8,"456070",1)
-		energy.append(panel(socket,2,2,64,11,"ffcd4d",6))
-	button(battle,"轻击    3 伤害   +1 星能",189,605,252,64,game.act.bind(0),WHITE,INK)
-	button(battle,"守护    免伤   +2 星能",454,605,250,64,game.act.bind(1),"9de7d9",INK)
-	special=button(battle,"",717,605,370,64,game.act.bind(2),GOLD,INK,17)
-	button(battle,"撤退",42,635,98,46,game.return_home,"133651ed",WHITE,16)
+			hp_them=value; bar_them=bar; shield_them=sh_bar; shield_lbl_them=sh_lbl; status_box_them=st_box
+
+	intent_panel=panel(battle,446,20,388,88,"fff7dd",22,"ffffff",2,5)
+	intent=label(intent_panel,"",14,6,360,36,18,INK,true)
+	intent_sub=label(intent_panel,"",14,44,360,34,14,"586f78",true)
+
+	# Bottom 4-Skill Tactical Command Dock
+	panel(battle,88,524,1110,176,"133651f2",26,"ffffff72",2,7)
+	report=label(battle,"",114,532,686,32,16,WHITE,true,0)
+	passive_lbl=label(battle,"被动 · %s：%s"%[p_data["passive_name"],p_data["passive_desc"]],114,562,686,24,13,"9cf0db",false,0)
+	energy_lbl=label(battle,"星能 0 / 5",816,536,104,34,16,"ffdf94",true,2)
+	for j in BattleDataRef.MAX_ENERGY:
+		var socket=panel(battle,930+j*48,546,42,16,"091f34",8,"4b687a",1)
+		energy.append(panel(socket,2,2,38,12,"ffcd4d",6))
+
+	var slot_tones=["fffbee","9de7d9","ffdc73","ffb870"]
+	for idx in 4:
+		var sk=p_data["skills"][idx]
+		var bx=112+idx*268
+		var btn=button(battle,"",bx,596,256,88,game.act.bind(idx),slot_tones[idx],INK,16)
+		skill_btns.append(btn)
+		if idx==2: special=btn
+	button(battle,"撤退",18,644,62,48,game.return_home,"133651ed",WHITE,15)
+
+func _draw_status_chips(box:Control, statuses:Dictionary):
+	for ch in box.get_children(): ch.queue_free()
+	var x=0
+	for k in statuses.keys():
+		if not BattleDataRef.STATUS_META.has(k): continue
+		var m=BattleDataRef.STATUS_META[k]
+		var chip=panel(box,x,0,66,22,m["color"],9)
+		label(chip,"%s %d"%[m["label"],int(statuses[k])],0,0,66,22,12,INK,true)
+		x+=72
+		if x>220: break
 
 func duel_update(msg):
-	hp_me.text="%d / 12"%game.hp
-	hp_them.text="%d / %d"%[game.enemy_hp,game.max_enemy()]
-	bar_me.size.x=250.0*game.hp/12
-	bar_them.size.x=250.0*game.enemy_hp/game.max_enemy()
-	if game.enemy_hp==0:
-		intent.text="挑战成功"
-	elif game.hp==0:
+	var eng=game.battle_engine
+	var pu=eng.player
+	var eu=eng.enemy
+	hp_me.text="%d / %d"%[pu["hp"],pu["max_hp"]]
+	hp_them.text="%d / %d"%[eu["hp"],eu["max_hp"]]
+	bar_me.size.x=290.0*float(pu["hp"])/maxf(1.0,float(pu["max_hp"]))
+	bar_them.size.x=290.0*float(eu["hp"])/maxf(1.0,float(eu["max_hp"]))
+	shield_me.size.x=minf(290.0,290.0*float(pu["shield"])/maxf(1.0,float(pu["max_hp"])))
+	shield_them.size.x=minf(290.0,290.0*float(eu["shield"])/maxf(1.0,float(eu["max_hp"])))
+	shield_lbl_me.text="护盾 %d"%pu["shield"] if pu["shield"]>0 else ""
+	shield_lbl_them.text="护盾 %d"%eu["shield"] if eu["shield"]>0 else ""
+	_draw_status_chips(status_box_me,pu["statuses"])
+	_draw_status_chips(status_box_them,eu["statuses"])
+
+	if eu["hp"]<=0:
+		intent.text="挑战成功！"
+		intent_sub.text="对手已认可你的实力"
+		intent_panel.add_theme_stylebox_override("panel",style("dff7e4",22,"ffffff",2,5))
+	elif pu["hp"]<=0:
 		intent.text="挑战结束"
+		intent_sub.text="整备后可随时再次切磋"
+		intent_panel.add_theme_stylebox_override("panel",style("ffe2dc",22,"ffffff",2,5))
 	else:
-		intent.text="对手准备%s    ·    %d 点伤害"%["重击" if game.attack()>=5 else "轻击",game.attack()]
+		var mv=eng.get_enemy_intent()
+		var ti=BattleDataRef.get_type_info(mv["type"])
+		var p2="【%s】"%eu["phase2_name"] if eu.get("phase2_done",false) else eu["tier"]
+		var warn=mv.get("heavy",false) or mv.get("kind")=="charge"
+		intent_panel.add_theme_stylebox_override("panel",style("ffe0c4" if warn else "fff7dd",22,"ffffff",2,5))
+		if mv.get("kind")=="attack":
+			var eff_s=" · 克制!" if mv["mult"]>1.05 else (" · 抵抗" if mv["mult"]<0.95 else "")
+			intent.text="%s · 下回合「%s」[%s]"%[p2,mv["name"],ti["label"]]
+			intent_sub.text="预计伤害 %d%s  ·  %s"%[mv["est_dmg"],eff_s,mv["tip"]]
+		else:
+			intent.text="%s · 下回合「%s」[%s]"%[p2,mv["name"],ti["label"]]
+			intent_sub.text=mv["tip"]
+
 	report.text=msg
-	for j in 3: energy[j].visible=j<game.charge
-	special.text="%s    %d 伤害%s    消耗 2 星能"%[SKILLS[game.chosen],game.power(),(" + 恢复 %d"%(game.chosen+3)) if game.chosen<2 else ""]
-	special.disabled=game.charge<2
+	energy_lbl.text="星能 %d / %d"%[eng.energy,BattleDataRef.MAX_ENERGY]
+	for j in energy.size(): energy[j].visible=j<eng.energy
+	for idx in skill_btns.size():
+		var sk=pu["skills"][idx]
+		var ti=BattleDataRef.get_type_info(sk["type"])
+		var cost=int(sk.get("cost",0))
+		var gain=int(sk.get("gain",0))
+		var tag=("耗%d能"%cost) if cost>0 else ("+%d能"%gain)
+		skill_btns[idx].text="%s [%s]  %s\n%s"%[sk["name"],ti["label"],tag,sk["desc"]]
+		skill_btns[idx].disabled=not eng.can_cast(idx)
 
 func result(victory,full,fresh):
-	var p=modal(518,342)
-	badge(p,209,16,100,game.opponent)
-	label(p,("全岛伙伴集齐！" if full else ("结识了"+NAMES[game.opponent]+"！" if fresh else "切磋获胜！")) if victory else "这次差了一点",0,118,518,52,29,INK,true)
-	var line="到图鉴里选择新伙伴，一起探索风铃小镇吧。"
-	if not fresh: line="和伙伴的切磋结束了，回到岛上继续探险吧。"
-	if full: line="三位新朋友都来啦！可以在图鉴里选择同行伙伴。"
-	if not victory: line="对手准备重击时，试试守护，攒够星能再反击。"
-	label(p,line,0,176,518,60,17,"426775")
-	button(p,"返回探索",57,252,190,57,game.return_home,"d8e8e3",INK)
-	button(p,("带上新伙伴" if fresh else "换它同行") if victory else "再次挑战",267,252,190,57,game.take_friend if victory else game.retry)
+	var p=modal(538,350)
+	badge(p,219,16,100,game.opponent)
+	label(p,("全岛伙伴集齐！" if full else ("结识了"+NAMES[game.opponent]+"！" if fresh else "切磋获胜！")) if victory else "这次差了一点",0,118,538,52,29,INK,true)
+	var line="到图鉴里查看伙伴属性与被动，换上克制伙伴迎接更高挑战吧。"
+	if not fresh: line="和伙伴的切磋结束了，回到星灵群岛继续探险吧。"
+	if full: line="三位伙伴全部结识！现在可以自由切换不同属性伙伴切磋。"
+	if not victory: line="留意对手重击预警及时开盾，或在图鉴切换克制属性的伙伴再战！"
+	label(p,line,20,176,498,60,16,"426775")
+	button(p,"返回探索",64,256,192,56,game.return_home,"d8e8e3",INK)
+	button(p,("带上新伙伴" if fresh else "换它同行") if victory else "再次挑战",282,256,192,56,game.take_friend if victory else game.retry)
 
 
 func bell_icon(parent):
@@ -373,17 +462,17 @@ func journal(items):
 	finish.disabled=items.size()!=3
 
 
-func popup_number(side,word,tone,delay):
-	var label_node=label(battle,word,785 if side else 242,244,240,68,42,tone,true)
+func popup_number(side,word,tone,delay,y_off=0.0):
+	var label_node=label(battle,word,755 if side else 228,236+y_off,280,58,34 if word.length()>5 else 42,tone,true)
 	label_node.add_theme_color_override("font_outline_color",Color("19263c"))
-	label_node.add_theme_constant_override("outline_size",9)
+	label_node.add_theme_constant_override("outline_size",8)
 	label_node.modulate.a=0
 	var tw=label_node.create_tween()
 	tw.tween_interval(delay)
-	tw.tween_property(label_node,"modulate:a",1.0,0.047)
+	tw.tween_property(label_node,"modulate:a",1.0,0.05)
 	tw.set_parallel(true)
-	tw.tween_property(label_node,"position:y",132,0.54).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(label_node,"modulate:a",0.0,0.19).set_delay(0.33)
+	tw.tween_property(label_node,"position:y",128+y_off,0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label_node,"modulate:a",0.0,0.22).set_delay(0.36)
 	tw.chain().tween_callback(label_node.queue_free)
 
 

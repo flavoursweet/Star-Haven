@@ -60,7 +60,11 @@ void fragment(){
     col*=.927+.11*g+.065*speckle;
     col*=mix(vec3(.75,.67,.72),vec3(1.),smoothstep(-.16,.64,pos.y));
     col=mix(col,col*vec3(.87,.95,1.09),tint*.24);
-    if (breeze>0.) col*=.94+.135*smoothstep(.5,4.7,pos.y);
+    if (breeze>0.) {
+        float crown=smoothstep(.6,4.8,pos.y);
+        col*=.95+.14*crown;
+        col=mix(col,col*vec3(1.06,1.03,.97),crown*.32);
+    }
     if(gold) col=mix(col,vec3(1.,.79,.34),.28);
     if(glass) {
         float stripe=smoothstep(.66,.72,fract(.81*p.x-.39*p.y));
@@ -68,11 +72,12 @@ void fragment(){
         col=mix(col,vec3(.97,.56,.18),dusk*.64);
     }
     float gray=dot(col,vec3(.27,.56,.17));
-    col=mix(vec3(gray),col,.866);
+    col=mix(vec3(gray),col,.88);
     ALBEDO=max(col,vec3(.01));
     ROUGHNESS=gold?.34:(glass?.26:.86);
     SPECULAR=gold?.89:.27;
-    EMISSION=col*vec3(.17,.125,.102)*rim+vec3(.022,.019,.027)*(1.-dusk);
+    float soft_bounce=breeze>0.?.055*(1.-dusk):0.;
+    EMISSION=col*(vec3(.17,.125,.102)*rim+vec3(soft_bounce))+vec3(.022,.019,.027)*(1.-dusk);
     if(lamp && pos.z<-.68 && pos.y>2.12 && pos.y<2.68 && col.r>.75) EMISSION+=vec3(1.,.711,.281)*(.19+2.48*dusk);
     if (glass) EMISSION+=vec3(1.,.583,.195)*dusk*(.63+.22*fract(pos.y*.91));
     if (gold) EMISSION+=vec3(1.,.63,.17)*(.034+dusk*.135);

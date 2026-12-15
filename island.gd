@@ -10,6 +10,8 @@ const WorldLayoutData=preload("res://world/world_layout.gd")
 const TerrainH=preload("res://world/terrain_height.gd")
 const Continent=preload("res://world/continent_builder.gd")
 const ExploreMgr=preload("res://world/exploration_manager.gd")
+const BattleEngineCls=preload("res://core/battle_engine.gd")
+const BattleStageCls=preload("res://world/battle_stage.gd")
 
 const WINDBELL_ORIGIN=Vector3(-145.0,14.0,255.0)
 const SPAWNS=[Vector3.ZERO,Vector3(-1.44,0,4.28),Vector3(-14.1,0,14.87),Vector3(13,0,3)]
@@ -27,6 +29,8 @@ var touch_input=TouchInput.new()
 var chunks=ChunkMgr.new()
 var continent=Continent.new()
 var explore=ExploreMgr.new()
+var battle_engine=BattleEngineCls.new()
+var battle_stage=BattleStageCls.new()
 var camera=Camera3D.new()
 var windbell_hub:Node3D
 var hero:Node3D
@@ -114,7 +118,7 @@ func _ready():
 	add_child(camera)
 	camera.current=true
 	camera.fov=55
-	camera.near=0.25
+	camera.near=0.35
 	camera.far=1900.0
 	add_child(ui)
 	ui.build(self)
@@ -272,6 +276,7 @@ func setup_light():
 	sun.shadow_opacity=.72
 	sun.light_angular_distance=2.0
 	sun.shadow_blur=1.4
+	sun.shadow_normal_bias=1.6
 
 
 func restore():
@@ -486,7 +491,7 @@ func update_view(dt):
 			cam_pos.y=ground_under_cam
 	camera.position=cam_pos
 	camera.look_at(focus)
-	update_occlusion()
+	update_occlusion(dt)
 
 func update_tags():
 	var near_wb=hero.position.distance_to(WINDBELL_ORIGIN)<42.0
@@ -520,6 +525,7 @@ func update_tags():
 const SCALE=3.0
 const LIMIT=144
 var obscured:Array[RID]=[]
+var prop_hide_hold:Dictionary={}
 var stop_id=-1
 var visit_pet=-1
 
@@ -630,26 +636,49 @@ func bypass_town():
 		prev=point
 	route=result
 
-func update_occlusion():
-	for rid in obscured:
-		var obj=PhysicsServer3D.body_get_object_instance_id(rid)
-		var body=instance_from_id(obj)
-		if body in art.props: art.props[body].show()
+func update_occlusion(dt:float=0.0):
 	obscured.clear()
 	art.street.visible=hero.position.distance_to(WINDBELL_ORIGIN)<335.
 	art.creatures.visible=hero.position.distance_to(WINDBELL_ORIGIN)<88.
 	if continent.sky_realm_node:
 		continent.sky_realm_node.visible=camera.position.distance_to(continent.sky_realm_node.global_position)<420.
-	if not art.creatures.visible: return
-	var shoulder=Vector3(cos(orbit),0,-sin(orbit))*.38
-	for offset in [Vector3.UP*.64,Vector3.UP*1.92+shoulder,Vector3.UP*1.92-shoulder,Vector3.UP*2.34]:
-		for i in 10:
-			var ray=PhysicsRayQueryParameters3D.create(hero.position+offset,camera.position,12,obscured)
-			ray.hit_from_inside=true
-			var h=get_world_3d().direct_space_state.intersect_ray(ray)
-			if h.is_empty(): break
-			obscured.append(h.rid)
-			if h.collider in art.props: art.props[h.collider].hide()
+	var hit_props:Dictionary={}
+	if art.creatures.visible:
+		var shoulder=Vector3(cos(orbit),0,-sin(orbit))*.38
+		for offset in [Vector3.UP*.64,Vector3.UP*1.92+shoulder,Vector3.UP*1.92-shoulder,Vector3.UP*2.34]:
+			for i in 10:
+				var ray=PhysicsRayQueryParameters3D.create(hero.position+offset,camera.position,12,obscured)
+				ray.hit_from_inside=true
+				var h=get_world_3d().direct_space_state.intersect_ray(ray)
+				if h.is_empty(): break
+				obscured.append(h.rid)
+				if h.collider in art.props:
+					hit_props[art.props[h.collider]]=true
+	# Clean instant hide + short un-hide hysteresis prevents edge-boundary flicker
+	# without screen-door dithering curtains over foreground canopies/roofs.
+	var snap:bool=(dt<=0.0 or dt>=0.5)
+	for prop in hit_props.keys():
+		if is_instance_valid(prop):
+			prop.visible=false
+			prop_hide_hold[prop]=0.18
+	var to_show=[]
+	for prop in prop_hide_hold.keys():
+		if not is_instance_valid(prop):
+			to_show.append(prop)
+			continue
+		if hit_props.has(prop):
+			continue
+		if snap:
+			prop.visible=true
+			to_show.append(prop)
+		else:
+			var left:float=float(prop_hide_hold[prop])-dt
+			if left<=0.0:
+				prop.visible=true
+				to_show.append(prop)
+			else:
+				prop_hide_hold[prop]=left
+	for p in to_show: prop_hide_hold.erase(p)
 
 func unobstructed(point):
 	if camera.is_position_behind(point): return false
@@ -902,8 +931,11 @@ func _process(dt):
 		wild[i].get_child(1).position.y=0.616+0.062*sin(elapsed*2.83+i)
 		wild[i].get_child(1).rotation.z=0.064*sin(elapsed*1.78+i)
 	if mode in ["duel","result"]:
-		fighter.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7)
-		rival.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7+2)
+		battle_stage.update(camera,elapsed,dt)
+		if is_instance_valid(fighter):
+			fighter.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7)
+		if is_instance_valid(rival):
+			rival.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7+2)
 
 
 func move_hero(dt):
@@ -998,16 +1030,23 @@ func choose(k):
 
 
 func max_enemy():
-	return [0,10,13,16][opponent]
+	return int(battle_engine.enemy.get("max_hp",62))
 
 
 func attack():
-	var pattern=PATTERNS[opponent]
-	return pattern[turn%pattern.size()]
+	var mv=battle_engine.get_enemy_intent()
+	return int(mv.get("est_dmg",0))
 
 
 func power():
-	return [6,6,7,8][chosen]
+	return int(battle_engine.player["skills"][2].get("power",24))
+
+
+func _sync_battle_mirrors():
+	hp=int(battle_engine.player.get("hp",0))
+	enemy_hp=int(battle_engine.enemy.get("hp",0))
+	turn=battle_engine.turn
+	charge=battle_engine.energy
 
 
 func start_duel(k):
@@ -1025,86 +1064,112 @@ func start_duel(k):
 	touch_input.reset()
 	for bell in art.bells: bell.hide()
 	art.creatures.hide()
-	for obj in art.props.values(): obj.show()
-	arena=art.joint(self,wb_world(Vector3(0,.08,6.5)))
-	fighter=art.pet(arena,chosen)
-	if lit: art.crown(fighter)
-	rival=art.pet(arena,k)
-	for j in 2:
-		var f=fighter if j==0 else rival
-		f.position=Vector3(-2.16 if j==0 else 2.16,0,0)
-		f.rotation.y=0.798 if j==0 else -0.798
-		f.scale=Vector3.ONE*1.52
-		var color="!bbfff1" if j==0 else "!ffeda6"
-		art.ring(arena,f.position+Vector3.UP*0.074,1.21,0.038,color)
-		art.ring(arena,f.position+Vector3.UP*0.074,1.33,0.014,color)
-	for item in art.tall: item[0].scale=Vector3.ONE*item[1]
-	camera.fov=44
-	camera.position=arena.position+Vector3(0,3.17,7.66)
-	camera.look_at(arena.position+Vector3(0,1.1,0))
-	hp=12
-	enemy_hp=max_enemy()
-	turn=0
-	charge=0
+	for prop in prop_hide_hold.keys():
+		if is_instance_valid(prop): prop.visible=true
+	prop_hide_hold.clear()
+	battle_engine.start(chosen,k)
+	_sync_battle_mirrors()
+	battle_stage.open(self,art,chosen,k,lit,smoothstep(0,1,lighting))
+	arena=battle_stage.root
+	fighter=battle_stage.fighter
+	rival=battle_stage.rival
+	battle_stage.sync_shields(battle_engine.player["shield"],battle_engine.enemy["shield"])
+	env.fog_depth_begin=240.0
+	if continent.sky_realm_node: continent.sky_realm_node.visible=true
+	battle_stage.update(camera,elapsed,0.5)
 	ui.duel()
-	ui.duel_update("留意对手的下一击，重击时用守护")
+	ui.duel_update("观察对手下回合意图与属性克制，善用护盾与星能技能！")
 	chime(494)
 
 
 func act(index):
-	if busy or mode!="duel" or (index==2 and charge<2): return
+	if busy or mode!="duel" or not battle_engine.can_cast(index): return
 	busy=true
-	var old_hp=hp
-	var outgoing=[3,0,power()][index]
-	var incoming=0 if index==1 else attack()
-	charge=mini(3,charge+[1,2,-2][index])
-	enemy_hp=maxi(0,enemy_hp-outgoing)
-	if index==2 and chosen<2: hp=mini(12,hp+3+chosen)
-	if hp>old_hp: ui.popup_number(false,"+%d"%(hp-old_hp),"9affc3",0.0)
-	if outgoing: ui.popup_number(true,"−%d"%outgoing,"ffdc6e" if index==2 else "fff6d7",0.137)
-	if enemy_hp>0:
-		hp=maxi(0,hp-incoming)
-		ui.popup_number(false,"−%d"%incoming if incoming else "格挡","ffae85" if incoming else "8ffff0",0.47)
-	turn+=1
-	if enemy_hp==0: incoming=0
-	var msg="造成 %d 伤害，受到 %d 伤害"%[outgoing,incoming] if index!=1 else "守护成功，挡住了全部伤害"
-	ui.duel_update(msg)
-	chime([440,740,1047][index])
+	var res=battle_engine.execute_turn(index)
+	if not res.get("ok",false):
+		busy=false
+		return
+	_sync_battle_mirrors()
+	battle_stage.sync_shields(battle_engine.player["shield"],battle_engine.enemy["shield"])
+	battle_stage.cheer_hero()
+	ui.duel_update(res["summary"])
+	chime([440,740,988,1175][clampi(index,0,3)])
+
+	var p_stack:=0.0
+	var e_stack:=0.0
+	var p_did_attack:=false
+	var e_did_attack:=false
+	var p_did_guard:=false
+
+	for idx_ev in res["events"].size():
+		var ev:Dictionary=res["events"][idx_ev]
+		var delay:=0.08*float(idx_ev)
+		match ev["type"]:
+			"cast":
+				battle_stage.play_elemental_vfx(art,ev["element"],ev["side"],ev["kind"])
+				if ev["side"]=="player":
+					if ev["kind"]=="attack": p_did_attack=true
+					else: p_did_guard=true
+				else:
+					if ev["kind"]=="attack": e_did_attack=true
+			"shield":
+				var is_e:bool=ev["side"]=="enemy"
+				ui.popup_number(is_e,"护盾 +%d"%ev["amount"],"8ef4ff",delay,e_stack if is_e else p_stack)
+				if is_e: e_stack+=42.0
+				else: p_stack+=42.0
+			"hit":
+				var is_e:bool=ev["side"]=="enemy"
+				var total_d:int=int(ev["hp_dmg"])+int(ev["shield_dmg"])
+				var mult:float=float(ev["mult"])
+				var word:=""
+				var col:="fff6d7" if is_e else "ffae85"
+				if ev["broke_shield"]:
+					word="破盾 −%d"%total_d
+					col="ffdc6e"
+					battle_stage.pulse_camera(Vector3(1.1 if is_e else -1.1,0.2,0),-1.4,0.42)
+				elif int(ev["hp_dmg"])==0 and int(ev["shield_dmg"])>0:
+					word="护盾格挡"
+					col="8ffff0"
+				else:
+					var prefix:="克制 " if mult>1.05 else ("抵抗 " if mult<0.95 else "")
+					word="%s−%d"%[prefix,int(ev["hp_dmg"])]
+					if mult>1.05:
+						col="ffd859" if is_e else "ff7e66"
+						battle_stage.pulse_camera(Vector3(0.9 if is_e else -0.9,0.2,0),-1.1,0.32)
+					elif int(ev["hp_dmg"])>=24:
+						battle_stage.pulse_camera(Vector3(0.6 if is_e else -0.6,0.1,0),-0.9,0.26)
+				ui.popup_number(is_e,word,col,delay+0.12,e_stack if is_e else p_stack)
+				if is_e: e_stack+=42.0
+				else: p_stack+=42.0
+			"popup":
+				var is_e:bool=ev["side"]=="enemy"
+				ui.popup_number(is_e,ev["text"],ev["color"],delay+0.16,e_stack if is_e else p_stack)
+				if is_e: e_stack+=40.0
+				else: p_stack+=40.0
+			"phase2":
+				battle_stage.play_phase2_nova(art)
+				ui.popup_number(true,"★ %s！"%ev["name"],"ffaa44",delay+0.15,e_stack)
+				e_stack+=44.0
+
 	var tw=create_tween()
-	var spark_color=["!fff4c3","!9effe8","!ffd64a"][index]
-	var burst_at=fighter if index==1 else rival
-	if index==2: art.burst(arena,chosen)
-	var strength=0.5 if index==0 else 1.02
-	for j in 8:
-		var angle=j*TAU/8
-		var delta=Vector3(cos(angle),sin(angle),0)
-		var fx=art.star(arena,burst_at.position+Vector3(0,1,0.76)+delta*0.44,0.18*strength,spark_color)
-		fx.scale=Vector3.ONE*0.01
-		var anim=fx.create_tween()
-		anim.tween_interval(0.105)
-		anim.tween_property(fx,"scale",Vector3.ONE,0.065)
-		anim.set_parallel(true)
-		anim.tween_property(fx,"position",fx.position+delta*strength,0.268).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		anim.tween_property(fx,"scale",Vector3.ONE*0.01,0.26).set_delay(0.08)
-		anim.chain().tween_callback(fx.queue_free)
-	if index!=1:
-		tw.tween_property(fighter,"position",Vector3(-0.69,0.45,0),0.145).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(fighter,"position",Vector3(-2.16,0,0),0.185)
-	else:
-		tw.tween_property(fighter,"scale",Vector3(1.79,1.13,1.79),0.13)
-		tw.tween_property(fighter,"scale",Vector3.ONE*1.52,0.16)
-	if enemy_hp>0:
-		tw.tween_property(rival,"position",Vector3(0.89,0.33,0),0.14)
-		tw.tween_property(rival,"position",Vector3(2.16,0,0),0.144)
-	tw.tween_interval(0.19)
+	if p_did_attack:
+		tw.tween_property(fighter,"position",Vector3(-0.75,0.48,0.35),0.14).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(fighter,"position",BattleStageCls.FIGHTER_LOCAL,0.17)
+	elif p_did_guard:
+		tw.tween_property(fighter,"scale",Vector3(1.82,1.18,1.82),0.13)
+		tw.tween_property(fighter,"scale",Vector3.ONE*1.56,0.16)
+	if e_did_attack:
+		tw.tween_property(rival,"position",Vector3(0.75,0.42,0.35),0.14).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(rival,"position",BattleStageCls.RIVAL_LOCAL,0.15)
+	tw.tween_interval(0.16)
 	tw.tween_callback(finish_turn)
 
 
 func finish_turn():
 	busy=false
-	if hp==0 or enemy_hp==0:
+	if battle_engine.finished:
 		mode="result"
-		var won=enemy_hp==0
+		var won=battle_engine.won
 		var fresh=opponent not in friends
 		if won and fresh:
 			friends.append(opponent)
@@ -1127,7 +1192,11 @@ func take_friend():
 func return_home():
 	if busy or mode not in ["result","duel"]: return
 	mode="island"
-	arena.queue_free()
+	battle_stage.close()
+	arena=null
+	fighter=null
+	rival=null
+	env.fog_depth_begin=120.0
 	ui.overlay.hide()
 	ui.battle.queue_free()
 	ui.world.show()
@@ -1155,6 +1224,8 @@ func apply_light():
 	env.glow_intensity=lerpf(0.30,0.88,u)
 	art.glow_paint.emission_energy_multiplier=lerpf(0.39,4.6,u)
 	art.detail_level(quality.current_tier,u)
+	explore.set_dusk(u,quality.current_tier)
+	battle_stage.set_dusk(u)
 	for lamp in art.lanterns: lamp.light_energy=3.04*u
 	art.light_festival(u)
 

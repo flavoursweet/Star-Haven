@@ -11,6 +11,8 @@ const Height = preload("res://world/terrain_height.gd")
 
 const CHEST_SCENE_PATH := "res://assets/models/phase2/explore_chest.glb"
 const CRYSTAL_SCENE_PATH := "res://assets/models/phase2/explore_crystal.glb"
+const STELE_SCENE_PATH := "res://assets/models/windbell/stele.glb"
+const PAINTED_SHADER = preload("res://shaders/painted.gdshader")
 
 ## 18 handcrafted exploration nodes in the Benchmark Trio (X, Z)
 const POINTS := [
@@ -59,6 +61,8 @@ var nodes: Dictionary = {}
 var collected_ids: Array[String] = []
 var chest_scene: PackedScene
 var crystal_scene: PackedScene
+var stele_scene: PackedScene
+var stele_mat: ShaderMaterial
 
 
 func build(parent: Node3D, registry: WorldRegistry, saved_ids: Array) -> void:
@@ -69,6 +73,9 @@ func build(parent: Node3D, registry: WorldRegistry, saved_ids: Array) -> void:
 
 	chest_scene = load(CHEST_SCENE_PATH) as PackedScene
 	crystal_scene = load(CRYSTAL_SCENE_PATH) as PackedScene
+	stele_scene = load(STELE_SCENE_PATH) as PackedScene
+	stele_mat = ShaderMaterial.new()
+	stele_mat.shader = PAINTED_SHADER
 
 	root = Node3D.new()
 	root.name = "Phase2ExplorationPoints"
@@ -104,30 +111,36 @@ func build(parent: Node3D, registry: WorldRegistry, saved_ids: Array) -> void:
 			if done:
 				holder.visible = false
 		elif pt["kind"] == "vista":
-			# Glowing floating golden compass star marker for scenic POI
-			var post := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.bottom_radius = 0.28
-			cyl.top_radius = 0.22
-			cyl.height = 1.6
-			post.mesh = cyl
-			post.position = Vector3(0, 0.8, 0)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("e8dfcd")
-			post.material_override = mat
-			holder.add_child(post)
+			# Carved fairytale stone vista stele (Blender GLB) cradling a floating star crystal
+			if stele_scene:
+				var st_inst := stele_scene.instantiate()
+				for m in st_inst.find_children("*", "MeshInstance3D", true, false):
+					m.material_override = stele_mat
+					m.visibility_range_end = 155
+				holder.add_child(st_inst)
+			else:
+				var post := MeshInstance3D.new()
+				var cyl := CylinderMesh.new()
+				cyl.bottom_radius = 0.28
+				cyl.top_radius = 0.22
+				cyl.height = 1.6
+				post.mesh = cyl
+				post.position = Vector3(0, 0.8, 0)
+				holder.add_child(post)
 
 			var gem := MeshInstance3D.new()
 			var sph := SphereMesh.new()
-			sph.radius = 0.36
-			sph.height = 0.72
+			sph.radius = 0.28
+			sph.height = 0.64
+			sph.radial_segments = 6
+			sph.rings = 2
 			gem.mesh = sph
 			gem.position = Vector3(0, 2.05, 0)
 			var gmat := StandardMaterial3D.new()
-			gmat.albedo_color = Color("7cf5d8") if done else Color("ffd966")
+			gmat.albedo_color = Color("7cf5d8") if done else Color("ffdf6b")
 			gmat.emission_enabled = true
 			gmat.emission = gmat.albedo_color
-			gmat.emission_energy_multiplier = 1.3
+			gmat.emission_energy_multiplier = 1.45
 			gem.material_override = gmat
 			gem.name = "VistaGem"
 			holder.add_child(gem)
@@ -191,6 +204,12 @@ func collect_point(id: String, registry: WorldRegistry) -> Dictionary:
 	return pt
 
 
+func set_dusk(u: float, level: int = 1) -> void:
+	if stele_mat:
+		stele_mat.set_shader_parameter("dusk", u)
+		stele_mat.set_shader_parameter("detail", float(level > 0))
+
+
 func animate(elapsed: float) -> void:
 	for id in nodes.keys():
 		var entry: Dictionary = nodes[id]
@@ -203,7 +222,8 @@ func animate(elapsed: float) -> void:
 		elif pt["kind"] == "vista":
 			var gem := holder.find_child("VistaGem", true, false)
 			if gem:
-				gem.position.y = 2.05 + sin(elapsed * 2.6 + entry["pos"].z * 0.1) * 0.16
+				gem.position.y = 2.05 + sin(elapsed * 2.6 + entry["pos"].z * 0.1) * 0.12
+				gem.rotation.y = elapsed * 1.15 + entry["pos"].x * 0.05
 
 
 func get_total_count() -> int:

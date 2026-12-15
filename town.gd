@@ -64,7 +64,7 @@ func put(id,x,z,yaw=0.,s=1.,stop=-1):
 		"dome": dim=Vector3(4.2,4.5,4.2)
 		"clock": dim=Vector3(3.95,12,3.95)
 		"fountain": dim=Vector3(4.68,1.19,4.68)
-		"market": dim=Vector3(3.66,2.92,2.44)
+		"market","market_tea": dim=Vector3(3.66,2.92,2.44)
 		"roses": dim=Vector3(2.19,.76,.67)
 		"lantern": dim=Vector3(.35,3.4,.35)
 		"bench": dim=Vector3(2,1,.64)
@@ -104,7 +104,7 @@ func park(parent,_open_world=false):
 	put("clinic",10,-5.35,-.51,1.06,2)
 	put("clock",-3.6,-14,.12,1.,3)
 	put("gate",0,25,0,1.,7)
-	put("market",7.5,6,-1.19,1.,4)
+	put("market_tea",7.5,6,-1.19,1.,4)
 	put("market",9.2,2.15,-1.23,.93,4)
 	put("market",7.7,10.43,-1.85,1.,4)
 	fountain=put("fountain",0,-2,0,1.,0)
@@ -155,14 +155,28 @@ func park(parent,_open_world=false):
 	var pond=joint(street,Vector3(-18,0,10))
 	drum(pond,Y*.06,3.65,3.65,.16,"dcc497",48)
 	drum(pond,Y*.17,3.48,3.43,.06,"49bceb",48).material_override=water_mat
-	for i in 22:
-		var a=i*TAU/22
-		orb(pond,Vector3(3.53*cos(a),.17,3.53*sin(a)),Vector3(.59,.24,.46),"efd8ad" if i%3 else "cca080",9)
-	for i in 11:
-		var a=i*2.4
-		var p=Vector3(2.64*sin(a),.23,2.64*cos(a))
-		drum(pond,p,.33,.34,.04,"63af55",9)
-		if i%2: bloom(pond,p,.85,"ff95c9")
+	if not models.has("pond_shore"): models["pond_shore"]=load("res://assets/models/windbell/pond_shore.glb")
+	var shore_node=models["pond_shore"].instantiate()
+	pond.add_child(shore_node)
+	for mesh in shore_node.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override=pigment("pond_shore")
+		mesh.visibility_range_end=155
+	# Warm waterside bell lantern tucked cleanly inside the pond rim footprint (no obstacle footprint change)
+	if not models.has("lantern"): models["lantern"]=load("res://assets/models/windbell/lantern.glb")
+	var pond_lamp=models["lantern"].instantiate()
+	pond.add_child(pond_lamp)
+	pond_lamp.position=Vector3(2.85,0.0,2.25)
+	pond_lamp.rotation.y=-2.25
+	pond_lamp.scale=Vector3.ONE*.82
+	for mesh in pond_lamp.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override=pigment("lantern")
+		mesh.visibility_range_end=155
+	var pond_light=OmniLight3D.new()
+	pond_lamp.add_child(pond_light)
+	pond_light.position=Vector3(0,2.55,-.971)
+	pond_light.light_color=Color("ffb159")
+	pond_light.omni_range=6.4
+	lanterns.append(pond_light)
 	obstacle(null,-18,10,7.52,7.52,.32)
 	for entry in LOCALS:
 		var pal=pet(creatures,entry[0])
@@ -268,7 +282,7 @@ func pigment(kind):
 	if not paint_sets.has(kind):
 		var mat=ShaderMaterial.new()
 		mat.shader=preload("res://shaders/painted.gdshader")
-		mat.set_shader_parameter("breeze",{"tree":.079,"cherry":.089,"clover":.171,"hedge":.032,"roses":.018}.get(kind,0.))
+		mat.set_shader_parameter("breeze",{"tree":.079,"cherry":.089,"clover":.171,"hedge":.032,"roses":.018,"pond_shore":.016}.get(kind,0.))
 		mat.set_shader_parameter("tint",{"ink":1.,"herb":.43}.get(kind,0.))
 		mat.set_shader_parameter("houses",kind in ["institute","clinic","herb","cider","ink"])
 		mat.set_shader_parameter("lamp",kind=="lantern")
