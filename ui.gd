@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const WorldMapCanvas=preload("res://ui/world_map_view.gd")
+const MinimapCanvas=preload("res://ui/minimap_view.gd")
+const WorldLayoutData=preload("res://world/world_layout.gd")
 const NAVY="173854"
 const INK="1c4157"
 const MINT="116b63"
@@ -30,6 +33,12 @@ var game
 var energy=[]
 var quest:Button
 var sign:Button
+var quality_btn:Button
+var map_btn:Button
+var region_title:Label
+var region_sub:Label
+var explore_lbl:Label
+var minimap:Control
 
 
 func rect(node,parent,x,y,w,h):
@@ -131,19 +140,29 @@ func build(g):
 		var tag=button(world,"    "+NAMES[i],0,0,114,36,game.approach.bind(i),"19394cee",WHITE,16)
 		badge(tag,6,2,30,i)
 		tags.append(tag)
-	var loc=panel(world,26,23,256,86,"122f41e9",24,"ffffff6a",2,6)
-	badge(loc,11,13,56,-1)
-	label(loc,"风铃屿",78,8,117,38,25,WHITE,true,0)
-	label(loc,"星灵群岛",159,13,84,31,15,"9ae1d3",false,2)
-	progress=label(loc,"",79,44,167,32,16,"ffdf89",true,0)
+	var loc=panel(world,26,23,286,98,"122f41e9",24,"ffffff6a",2,6)
+	badge(loc,11,18,56,-1)
+	region_title=label(loc,"风铃小镇",78,6,128,36,23,WHITE,true,0)
+	region_sub=label(loc,"Lv.1–8",192,10,82,28,14,"9ae1d3",false,2)
+	progress=label(loc,"",79,40,196,26,15,"ffdf89",true,0)
+	explore_lbl=label(loc,"探索点  0 / 18",79,66,196,24,14,"9ff5dc",true,0)
 	button(world,"星灵图鉴",1115,25,136,49,game.book,GOLD,INK,19)
 	mute=button(world,"音效  开",996,25,106,49,game.sound_switch,"12324ce8",WHITE,16)
+	quality_btn=button(world,"画质  中",868,25,116,49,game.cycle_quality,"12324ce8",WHITE,16)
+	map_btn=button(world,"世界地图",740,25,116,49,game.open_world_map,"1a6b73ee",WHITE,16)
+	button(world,"小镇导览",26,130,136,43,game.guide,MINT,WHITE,17)
+	var mini_frame=panel(world,1092,88,158,158,"122f41eb",20,"ffffff6a",2,6)
+	minimap=MinimapCanvas.new()
+	rect(minimap,mini_frame,6,6,146,146)
+	minimap.setup(bold)
+	minimap.town=game.art
+	minimap.map_clicked.connect(game.open_world_map)
 	quest=button(world,"",26,619,294,76,game.open_quest,"fff2cbf8",INK,17)
 	bell_icon(quest)
 	sign=button(world,"点亮风灯",0,0,114,36,game.track.bind(3),GOLD,INK,16)
 	sign.hide()
-	panel(world,386,653,509,43,"12324bc9",21,"ffffff4a",1,3)
-	label(world,"左键  移动 / 互动      ·      右键  旋转      ·      滚轮  缩放",386,653,509,43,16,WHITE,true)
+	panel(world,348,653,618,43,"12324bc9",21,"ffffff4a",1,3)
+	label(world,"左键/轻触 移动互动   ·   右键/单指 旋转   ·   滚轮/双指 缩放   ·   M 地图",348,653,618,43,15,WHITE,true)
 	button(world,"视角复位",1125,652,124,44,game.reset_view,"12324bda",WHITE,16)
 	overlay=rect(Control.new(),base,0,0,1280,720)
 	overlay.visible=false
@@ -151,8 +170,84 @@ func build(g):
 	toast=label(popup,"",0,0,600,45,18,"fff4cc",true)
 	popup.hide()
 
+func refresh_quality(tier_label:String):
+	if quality_btn:
+		quality_btn.text="画质  "+tier_label
+
+func refresh_explore(done_cnt:int, total_cnt:int):
+	if explore_lbl:
+		explore_lbl.text="全图探索点  %d / %d"%[done_cnt,total_cnt]
+
+func set_region_display(r_name:String, sub_txt:String):
+	if region_title: region_title.text=r_name
+	if region_sub: region_sub.text=sub_txt
+
+func update_minimap(xz:Vector2, yaw:float, cam_orbit:float):
+	if minimap:
+		minimap.update_pose(xz,yaw,cam_orbit)
+
+func world_map_modal():
+	var p=modal(1090,620)
+	label(p,"星灵群岛 · 世界地图（1000×1000m 开放大陆）",32,16,560,40,23,INK,true,0)
+	label(p,"12×12 分块流式加载  ·  点击地图节点查看详情并快速传送探索",32,52,660,24,14,"4d6b78",false,0)
+	button(p,"返回世界",944,20,116,42,game.close_book,NAVY,WHITE,16)
+
+	var map_frame=panel(p,28,84,610,510,"12324c",18,"1c4157",2,4)
+	var map_view=WorldMapCanvas.new()
+	rect(map_view,map_frame,6,6,598,498)
+	map_view.setup(font,bold)
+	map_view.selected_id=game.current_region_id
+	map_view.set_player_pose(game.get_player_xz(),game.hero.rotation.y)
+
+	var detail=panel(p,656,84,406,510,"f4ecd6",20,"dfd2b3",2)
+	var r_title=label(detail,"",22,14,240,36,24,INK,true,0)
+	var r_phase=label(detail,"",250,18,134,28,14,"116b63",true,2)
+	var r_stats=label(detail,"",22,52,362,28,15,"8c5a2b",true,0)
+
+	var mk_wrap=func(y,h,title_txt):
+		label(detail,title_txt,22,y,362,22,14,"4d6b78",true,0)
+		var body=Label.new()
+		rect(body,detail,22,y+22,362,h)
+		body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		body.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+		body.add_theme_font_override("font",font)
+		body.add_theme_font_size_override("font_size",14)
+		body.add_theme_color_override("font_color",Color(INK))
+		return body
+
+	var r_landmark=mk_wrap.call(86,70,"场景特色与地标")
+	var r_atmos=mk_wrap.call(184,52,"光影与生态氛围")
+	var r_dungeon=mk_wrap.call(264,74,"箱庭 / 洞穴 / 副本预留")
+
+	var active_rid := [game.current_region_id]
+	var tp_btn=button(detail,"快速传送至该区域",22,372,362,46,func(): game.teleport_to_region(active_rid[0]),GOLD,INK,17)
+
+	var legend_box=panel(detail,18,430,370,68,"e9dfc5",14,"d5c7a3",1)
+	var legend_txt=Label.new()
+	rect(legend_txt,legend_box,12,8,346,52)
+	legend_txt.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	legend_txt.add_theme_font_override("font",font)
+	legend_txt.add_theme_font_size_override("font_size",12)
+	legend_txt.add_theme_color_override("font_color",Color("375666"))
+	legend_txt.text="图例：青金箭头=当前位置 · 淡金线=主干道(≥6m) · 金点=桥梁 · 亮蓝=河湖/护城河 · 顶层光环=浮空神域(+215m)"
+
+	var update_detail=func(r:Dictionary):
+		active_rid[0]=r["id"]
+		r_title.text=r["name"]
+		r_phase.text=r["phase"]
+		var stars=""
+		for i in 5: stars+="★" if i<int(r["danger"]) else "☆"
+		r_stats.text="危险度 %s  ·  %s  ·  海拔 +%dm～%dm"%[stars,r["level_range"],int(r["base_elevation"]),int(r["peak_elevation"])]
+		r_landmark.text=r["landmark"]
+		r_atmos.text=r["atmosphere"]
+		r_dungeon.text=r["future_dungeons"]
+		tp_btn.text="传送至「%s」实景探索"%r["name"]
+
+	map_view.region_selected.connect(update_detail)
+	update_detail.call(WorldLayoutData.get_region(game.current_region_id))
+
 func refresh():
-	progress.text="结识岛上星灵   %d / 3" % (game.friends.size()-1) if game.friends.size()<4 else "全员集齐   3 / 3"
+	progress.text="结识星灵   %d / 3" % (game.friends.size()-1) if game.friends.size()<4 else "全员集齐   3 / 3"
 	mute.text="音效  开" if game.sound_on else "音效  关"
 	for i in 3:
 		tags[i].text="    "+NAMES[i+1]
@@ -170,7 +265,7 @@ func collection():
 	var p=modal(872,412)
 	label(p,"星灵图鉴",38,22,260,45,28,INK,true,0)
 	label(p,"已结识  %d / 4    ·    点击伙伴即可换上场"%game.friends.size(),40,70,610,28,16,"537180",false,0)
-	button(p,"返回小岛",700,30,136,46,game.close_book,NAVY,WHITE)
+	button(p,"返回探索",700,30,136,46,game.close_book,NAVY,WHITE)
 	for i in 4:
 		var active=game.chosen==i
 		var owned=game.friends.has(i)
@@ -232,12 +327,12 @@ func result(victory,full,fresh):
 	var p=modal(518,342)
 	badge(p,209,16,100,game.opponent)
 	label(p,("全岛伙伴集齐！" if full else ("结识了"+NAMES[game.opponent]+"！" if fresh else "切磋获胜！")) if victory else "这次差了一点",0,118,518,52,29,INK,true)
-	var line="到图鉴里选择新伙伴，一起探索风铃屿吧。"
+	var line="到图鉴里选择新伙伴，一起探索风铃小镇吧。"
 	if not fresh: line="和伙伴的切磋结束了，回到岛上继续探险吧。"
 	if full: line="三位新朋友都来啦！可以在图鉴里选择同行伙伴。"
 	if not victory: line="对手准备重击时，试试守护，攒够星能再反击。"
 	label(p,line,0,176,518,60,17,"426775")
-	button(p,"返回小岛",57,252,190,57,game.return_home,"d8e8e3",INK)
+	button(p,"返回探索",57,252,190,57,game.return_home,"d8e8e3",INK)
 	button(p,("带上新伙伴" if fresh else "换它同行") if victory else "再次挑战",267,252,190,57,game.take_friend if victory else game.retry)
 
 
@@ -270,7 +365,7 @@ func journal(items):
 	for i in 3:
 		var y=142+62*i
 		var row=panel(page,36,y,546,54,"e9edd6" if i in items else "f5e6c7",14)
-		label(row,["睡莲池边的风铃","小屋门前的风铃","东边花丛的风铃"][i],21,0,271,54,18,INK,true,0)
+		label(row,["睡莲池边的风铃","研究所门前的风铃","东边花丛的风铃"][i],21,0,271,54,18,INK,true,0)
 		var go=button(row,"已拾取" if i in items else "带我去",405,6,133,42,game.track.bind(i),MINT,WHITE,16)
 		go.disabled=i in items
 	label(page,"奖励    伙伴星冠  ·  昼夜切换",40,342,340,53,17,"986233",true,0)
@@ -290,4 +385,39 @@ func popup_number(side,word,tone,delay):
 	tw.tween_property(label_node,"position:y",132,0.54).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(label_node,"modulate:a",0.0,0.19).set_delay(0.33)
 	tw.chain().tween_callback(label_node.queue_free)
+
+
+func town_guide():
+	var page=modal(750,495)
+	label(page,"风铃小镇   /   漫游指南",35,24,370,45,26,INK,true,0)
+	button(page,"小镇手记",467,24,139,42,game.notes,GOLD,INK,16)
+	label(page,"点击地名自动步行，在外地会先回到小镇。点街上的星灵可以打招呼。",36,72,680,34,16,MINT,false,0)
+	button(page,"关闭",619,24,96,42,game.close_book,NAVY,WHITE,16)
+	for i in game.art.STOPS.size():
+		var x=36+i%2*348
+		var y=125+floori(i/2.)*70
+		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,55,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
+	label(page,"想切磋？去找带名字的星灵。",36,418,273,38,16,INK,true,0)
+	for k in range(1,4):
+		var btn=button(page,NAMES[k],308+(k-1)*139,415,128,44,game.find_pet.bind(k),GOLD,INK,16)
+		btn.disabled=not game.wild[k].visible
+
+func town_notes():
+	var page=modal(824,558)
+	var hints=["到钟楼背后找找","穿过樱树下的小巷","绕到红色货棚背后","沿西巷走到转角","出南门向东看","蓝顶小屋附近","温室旁边的花径","去东边的果园","沿着池边的石径走","路口能看见钟楼","北坡吹来薄荷的清香","睡莲池北侧","南门内侧的大道","顺着北门的路走","卖苹果的长街"]
+	var done=0
+	for i in hints.size():
+		var id="wb25_%02d"%i
+		var entry=game.explore.nodes[id]["data"]
+		var known=id in game.explore.collected_ids
+		if known: done+=1
+		var x=30+(i%3)*259
+		var y=110+floori(i/3.)*79
+		var row=panel(page,x,y,244,70,"dcf0df" if known else "f2e7ce",12)
+		label(row,("%02d    "%(i+1))+(entry["title"] if known else "未发现"),13,4,219,24,15,MINT if known else "967453",true,0)
+		var line=label(row,entry["reward"] if known else hints[i],13,26,216,42,14,INK,false,0)
+		line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label(page,"风铃小镇   /   小镇手记       %d  /  15"%done,30,16,551,48,25,INK,true,0)
+	label(page,"循着线索寻找宝箱、晶簇和观景碑。点一下，靠近后就会把故事记在这里。",30,61,741,30,16,MINT,false,0)
+	button(page,"返回探索",655,25,138,43,game.close_book,NAVY,WHITE,17)
 

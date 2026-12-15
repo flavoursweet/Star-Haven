@@ -1,16 +1,34 @@
 extends Node3D
 
-const Art=preload("res://festival.gd")
+const Art=preload("res://town.gd")
 const HUD=preload("res://ui.gd")
-const SPAWNS=[Vector3.ZERO,Vector3(-4.34,0,0.48),Vector3(0.52,0,-4.12),Vector3(4.29,0,0.27)]
+const QualityMgr=preload("res://core/quality_manager.gd")
+const Registry=preload("res://core/world_registry.gd")
+const TouchInput=preload("res://core/touch_camera_input.gd")
+const ChunkMgr=preload("res://world/chunk_manager.gd")
+const WorldLayoutData=preload("res://world/world_layout.gd")
+const TerrainH=preload("res://world/terrain_height.gd")
+const Continent=preload("res://world/continent_builder.gd")
+const ExploreMgr=preload("res://world/exploration_manager.gd")
+
+const WINDBELL_ORIGIN=Vector3(-145.0,14.0,255.0)
+const SPAWNS=[Vector3.ZERO,Vector3(-1.44,0,4.28),Vector3(-14.1,0,14.87),Vector3(13,0,3)]
 const PATTERNS=[[],[2,5,2,3],[5,3,2,6],[3,6,4,5]]
-const RADIUS=9.4
+const RADIUS=47.
+
 var env=Environment.new()
 var sun=DirectionalLight3D.new()
-var sky_mat=ProceduralSkyMaterial.new()
+var sky_mat=ShaderMaterial.new()
 var art=Art.new()
 var ui=HUD.new()
+var quality=QualityMgr.new()
+var registry=Registry.new()
+var touch_input=TouchInput.new()
+var chunks=ChunkMgr.new()
+var continent=Continent.new()
+var explore=ExploreMgr.new()
 var camera=Camera3D.new()
+var windbell_hub:Node3D
 var hero:Node3D
 var buddy:Node3D
 var wild=[null]
@@ -18,9 +36,9 @@ var arena:Node3D
 var marker:Node3D
 var elapsed=0.0
 var wave=0.0
-var orbit=0.0
-var pitch=0.47
-var zoom=14.15
+var orbit=.066
+var pitch=.096
+var zoom=8.07
 var focus=Vector3.ZERO
 var route=[]
 var target_id=0
@@ -46,94 +64,224 @@ var busy=false
 var fighter:Node3D
 var rival:Node3D
 var grid=AStarGrid2D.new()
+var current_region_id="windbell_plains"
+var region_check_timer=0.0
+var on_sky_realm=false
+var explore_target_id=""
+var saved_explore=[]
+
+
+func wb_world(local_pos:Vector3)->Vector3:
+	return WINDBELL_ORIGIN+local_pos
+
+
+func get_player_xz()->Vector2:
+	return Vector2(hero.position.x,hero.position.z) if hero else Vector2(WINDBELL_ORIGIN.x,WINDBELL_ORIGIN.z)
+
 
 func _ready():
 	if DisplayServer.get_name()!="headless":
 		get_window().min_size=Vector2i(960,540)
 	restore()
 	setup_light()
-	art.park(self)
+	quality.apply(get_viewport(),sun,env)
+	continent.build_global_world(self)
+	windbell_hub=Node3D.new()
+	windbell_hub.name="WindbellFestivalHub"
+	windbell_hub.position=WINDBELL_ORIGIN+Vector3(0,0.08,0)
+	add_child(windbell_hub)
+	art.mill_model=continent.town_windmill
+	art.park(windbell_hub,true)
+	register_world_entities()
+	explore.build(self,registry,saved_explore)
 	build_grid()
 	hero=art.explorer(self)
-	hero.position=Vector3(0.41,0,2.58)
-	hero.rotation.y=-0.36
+	art.batch_costume(hero,"main",true)
+	hero.position=wb_world(Vector3(-1.42,0,10.58))
+	hero.position.y=sample_stand_y(hero.position.x,hero.position.z)
+	hero.rotation.y=PI-.27
 	for i in range(1,4):
 		var w=art.pet(self,i)
-		w.position=SPAWNS[i]
+		w.position=wb_world(SPAWNS[i])
+		w.position.y=sample_stand_y(w.position.x,w.position.z)
 		w.rotation.y=-SPAWNS[i].x*0.112
 		wild.append(w)
+	art.walks_setup(self)
 	marker=art.joint(self)
-	art.ring(marker,Vector3.UP*0.068,0.336,0.035,"!fff3ad")
-	art.star(marker,Vector3.UP*0.25,0.163,"!fffce9")
+	art.ring(marker,Vector3.UP*0.12,0.42,0.045,"!fff3ad")
+	art.star(marker,Vector3.UP*0.35,0.2,"!fffce9")
 	marker.hide()
 	add_child(camera)
 	camera.current=true
-	camera.fov=39
+	camera.fov=55
+	camera.near=0.25
+	camera.far=1900.0
 	add_child(ui)
 	ui.build(self)
 	new_buddy()
-	focus=hero.position*0.57+Vector3.UP*1.12
-	update_view(0)
+	_sync_stream_chunks(true)
+	focus=hero.position+Vector3.UP*1.5
+	update_view(0.0)
 	update_tags()
 	lighting=1.0 if night else 0.0
 	apply_light()
 	refresh_quest()
+	ui.refresh_quality(quality.get_tier_label())
+	ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
+	_update_current_region(true)
+	ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	if migrating:
-		if save_game(): info("上次结识的伙伴也来参加风灯节了。",3.0)
+		if save_game(): info("上次结识的伙伴也来参加星灵群岛冒险了。",3.0)
+	_handle_capture_args()
+
+
+func sample_stand_y(x:float,z:float)->float:
+	if on_sky_realm:
+		var sky=WorldLayoutData.get_region("aetherial_sky_sanctuary")
+		if Vector2(x,z).distance_to(sky["center"])<52.0:
+			return float(sky["base_elevation"])+5.0
+	if Vector2(x,z).distance_to(TerrainH.WINDBELL_HUB_XZ)<46: return 14.08
+	return TerrainH.sample_height(x,z)
+
+
+func _sync_stream_chunks(immediate:bool=false):
+	var cfg=quality.get_preset()
+	chunks.update_focus(hero.position,cfg["chunk_radius"],continent.unload_chunk)
+	var budget=16 if immediate else 2
+	chunks.step_budgeted_loads(budget,func(coord:Vector2i): return continent.build_chunk(coord,cfg["grass_density"]))
+
+
+func register_world_entities():
+	registry.mark_region_discovered("windbell_plains")
+	for j in art.SEEDS.size():
+		registry.register_entity("windbell_bell_%d"%j,"collectible","windbell_plains",wb_world(art.SEEDS[j]),{"state":"collected" if j in found else "active"})
+	registry.register_entity("windbell_lantern_sign","interactable","windbell_plains",wb_world(art.PORCH),{"state":"lit" if lit else "active"})
+	for i in range(1,4):
+		registry.register_entity("windbell_wild_%d"%i,"wild_pet","windbell_plains",wb_world(SPAWNS[i]),{"pet_id":i})
+	for i in art.LOCALS.size():
+		registry.register_entity("town_pal_%02d"%i,"town_pet","windbell_plains",art.residents[i].global_position,{"pet_id":art.LOCALS[i][0]})
+	for r in WorldLayoutData.REGIONS:
+		var rc:Vector2=r["center"]
+		registry.register_entity("waypoint_"+r["id"],"waypoint",r["id"],Vector3(rc.x,r["base_elevation"],rc.y),{"name":r["name"]})
+
+
+func _handle_capture_args():
+	var args=OS.get_cmdline_user_args()
+	var caps={}
+	for a in args:
+		for key in ["world","town","castle","plains","map"]:
+			var prefix="--capture-"+key+"="
+			if a.begins_with(prefix):
+				caps[key]=a.trim_prefix(prefix)
+	if caps.is_empty(): return
+	_run_captures.call_deferred(caps)
+
+
+func _run_captures(caps:Dictionary):
+	for _i in 10:
+		_sync_stream_chunks(true)
+		await get_tree().process_frame
+	if caps.has("world"):
+		orbit=-0.52
+		pitch=0.28
+		zoom=17.0
+		update_view(1.0)
+		for _i in 4: await get_tree().process_frame
+		var img=get_viewport().get_texture().get_image()
+		if img: img.save_png(caps["world"])
+	if caps.has("town"):
+		teleport_to_region("stardew_town",true)
+		for _i in 10:
+			_sync_stream_chunks(true)
+			await get_tree().process_frame
+		orbit=0.05
+		pitch=0.14
+		zoom=19.0
+		update_view(1.0)
+		for _i in 4: await get_tree().process_frame
+		var img_t=get_viewport().get_texture().get_image()
+		if img_t: img_t.save_png(caps["town"])
+	if caps.has("castle"):
+		teleport_to_region("starlight_castle",true)
+		for _i in 10:
+			_sync_stream_chunks(true)
+			await get_tree().process_frame
+		mode="preview"
+		camera.position=Vector3(-18.0,64.0,98.0)
+		camera.look_at(Vector3(0.0,78.0,-26.0))
+		for _i in 4: await get_tree().process_frame
+		var img_c=get_viewport().get_texture().get_image()
+		if img_c: img_c.save_png(caps["castle"])
+		mode="island"
+	if caps.has("plains"):
+		hero.position=Vector3(-108.0,TerrainH.sample_height(-108.0,236.0),236.0)
+		hero.rotation.y=-2.4
+		buddy.position=hero.position+Vector3(-1.4,0,0.8)
+		buddy.position.y=TerrainH.sample_height(buddy.position.x,buddy.position.z)
+		_sync_stream_chunks(true)
+		_update_current_region(true)
+		for _i in 8: await get_tree().process_frame
+		orbit=-0.58
+		pitch=0.14
+		zoom=14.5
+		update_view(1.0)
+		ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
+		for _i in 4: await get_tree().process_frame
+		var img_p=get_viewport().get_texture().get_image()
+		if img_p: img_p.save_png(caps["plains"])
+	if caps.has("map"):
+		open_world_map()
+		for _i in 4: await get_tree().process_frame
+		var img2=get_viewport().get_texture().get_image()
+		if img2: img2.save_png(caps["map"])
+	get_tree().quit(0)
+
 
 func setup_light():
 	env.background_mode=Environment.BG_SKY
 	var sky=Sky.new()
-	var mat=sky_mat
-	mat.sky_top_color=Color("46b7fa")
-	mat.sky_horizon_color=Color("a9efff")
-	mat.sky_curve=0.26
-	mat.ground_horizon_color=Color("a9efff")
-	mat.ground_bottom_color=Color("59bfef")
-	mat.ground_curve=0.38
-	mat.sun_angle_max=0.0
-	sky.sky_material=mat
+	sky_mat.shader=preload("res://shaders/sky.gdshader")
+	sky.sky_material=sky_mat
 	env.sky=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_energy=0.84
-	env.ambient_light_color=Color("c3dafa")
-	env.ssao_enabled=true
-	env.ssao_radius=0.88
-	env.ssao_intensity=2.6
-	env.ssao_power=1.6
-	env.ssao_light_affect=0.66
+	env.ambient_light_energy=0.92
+	env.ambient_light_color=Color("cbe2ff")
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white=4.4
+	env.tonemap_white=4.2
 	env.fog_enabled=true
-	env.fog_light_color=Color("acdcef")
-	env.fog_sky_affect=0.16
+	env.fog_light_color=Color("b9e4f5")
+	env.fog_sky_affect=0.22
 	env.fog_mode=Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin=19
-	env.fog_depth_end=51
-	env.fog_depth_curve=1.28
-	env.fog_density=0.9
+	env.fog_depth_begin=120.0
+	env.fog_depth_end=760.0
+	env.fog_depth_curve=1.18
+	env.fog_density=0.74
 	env.glow_enabled=true
-	env.glow_intensity=0.34
+	env.glow_intensity=0.30
 	env.glow_bloom=0.0
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	var world=WorldEnvironment.new()
 	world.environment=env
 	add_child(world)
 	add_child(sun)
-	sun.rotation_degrees=Vector3(-39, 48, 0)
+	sun.rotation_degrees=Vector3(-47,37,0)
 	sun.light_color=Color("fff2d9")
-	sun.light_energy=2.05
+	sun.light_energy=1.95
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=36
-	sun.shadow_opacity=0.86
-	sun.light_angular_distance=2.3
-	sun.shadow_blur=1.6
+	sun.directional_shadow_max_distance=64
+	sun.shadow_opacity=.72
+	sun.light_angular_distance=2.0
+	sun.shadow_blur=1.4
+
 
 func restore():
 	var c=ConfigFile.new()
 	if c.load(save_path)!=OK:
 		if save_path!="user://friends.cfg": return
-		var previous=OS.get_user_data_dir().get_base_dir().path_join("StarlingIsles/friends.cfg")
+		var home=OS.get_user_data_dir().get_base_dir()
+		var previous=home.path_join("StarlingIsles25/friends.cfg")
+		if not FileAccess.file_exists(previous): previous=home.path_join("StarlingIsles02/friends.cfg")
+		if not FileAccess.file_exists(previous): previous=home.path_join("StarlingIsles/friends.cfg")
 		if not FileAccess.file_exists(previous) or c.load(previous)!=OK: return
 		migrating=true
 	var items=c.get_value("festival","bells",[])
@@ -149,6 +297,12 @@ func restore():
 	var selected=c.get_value("island","active",0)
 	if selected in friends: chosen=selected
 	sound_on=c.get_value("island","sound",true)==true
+	var saved_tier=c.get_value("display","quality",quality.get_default_tier())
+	if saved_tier is int: quality.current_tier=clampi(saved_tier,0,2)
+	else: quality.current_tier=quality.get_default_tier()
+	var exp_arr=c.get_value("world","explore_collected",[])
+	if exp_arr is Array: saved_explore=exp_arr
+
 
 func save_game():
 	var c=ConfigFile.new()
@@ -158,16 +312,24 @@ func save_game():
 	c.set_value("island","friends",friends)
 	c.set_value("island","active",chosen)
 	c.set_value("island","sound",sound_on)
+	c.set_value("display","quality",quality.current_tier)
+	c.set_value("world","explore_collected",explore.collected_ids)
 	if c.save(save_path)!=OK:
 		info("本地存档未能写入，请检查目录权限。",6.0)
 		return false
 	return true
 
+
 func new_buddy():
 	if buddy: buddy.queue_free()
 	buddy=art.pet(self,chosen)
+	art.batch_costume(buddy,"pet%d"%chosen,false)
 	buddy.scale=Vector3.ONE*0.878
-	buddy.position=(hero.position+Vector3(-1.14,0,0.43)).limit_length(7.16)
+	var bp=hero.position+Vector3(1.29,0,.36)
+	if hero.position.distance_to(WINDBELL_ORIGIN)<43 and not walkable_local(bp-WINDBELL_ORIGIN):
+		bp=hero.position
+	bp.y=sample_stand_y(bp.x,bp.z)
+	buddy.position=bp
 	buddy.rotation.y=0.22
 	if lit: art.crown(buddy)
 	ui.refresh()
@@ -176,10 +338,12 @@ func new_buddy():
 		ui.tags[i-1].visible=wild[i].visible
 		if i in friends: ui.tags[i-1].text="    切磋"
 
-func info(msg,seconds=2.2):
+
+func info(msg,seconds=2.4):
 	ui.toast.text=msg
 	ui.toast.get_parent().show()
 	notice=seconds
+
 
 func chime(freq):
 	if not sound_on or AudioServer.get_driver_name()=="Dummy": return
@@ -192,8 +356,8 @@ func chime(freq):
 		for i in 6000:
 			var t=i/22050.0
 			var phase=TAU*freq*t
-			var env=minf(1,t*94)*exp(-17*t)
-			samples.encode_s16(2*i,roundi(4300*env*(sin(phase)+0.21*sin(phase*2.003))))
+			var env_v=minf(1,t*94)*exp(-17*t)
+			samples.encode_s16(2*i,roundi(4300*env_v*(sin(phase)+0.21*sin(phase*2.003))))
 		wav.data=samples
 		audio_cache[freq]=wav
 	var player=AudioStreamPlayer.new()
@@ -202,43 +366,144 @@ func chime(freq):
 	player.finished.connect(player.queue_free)
 	player.play()
 
+
 func sound_switch():
 	sound_on=not sound_on
 	ui.mute.text="音效  开" if sound_on else "音效  关"
 	chime(880)
 	save_game()
 
+
+func cycle_quality():
+	quality.cycle_tier(get_viewport(),sun,env)
+	apply_light()
+	ui.refresh_quality(quality.get_tier_label())
+	chime(659)
+	info("画质已切换为：%s（WebGL 2 兼容渲染）"%quality.get_tier_label(),2.0)
+	save_game()
+
+
+func open_world_map():
+	if mode=="world_map":
+		close_book()
+		return
+	if mode!="island": return
+	mode="world_map"
+	touch_input.reset()
+	notice=0
+	chime(698)
+	ui.world_map_modal()
+
+
+func teleport_to_region(region_id:String,silent:bool=false):
+	var r=WorldLayoutData.get_region(region_id)
+	var dest_xz:Vector2=r["center"]
+	var view_orbit=0.0
+	on_sky_realm=(region_id=="aetherial_sky_sanctuary")
+	match region_id:
+		"starlight_castle":
+			dest_xz=Vector2(0.0,44.0)
+			view_orbit=0.0
+		"stardew_town":
+			dest_xz=Vector2(0.0,174.0)
+			view_orbit=0.0
+		"windbell_plains":
+			dest_xz=Vector2(WINDBELL_ORIGIN.x-1.42,WINDBELL_ORIGIN.z+10.58)
+			view_orbit=.066
+		"mirror_moon_lake":
+			dest_xz=Vector2(-270.0,-142.0)
+			view_orbit=0.25
+		"aetherial_sky_sanctuary":
+			dest_xz=Vector2(0.0,-202.0)
+			view_orbit=0.0
+		_:
+			dest_xz=r["center"]+Vector2(0.0,28.0)
+			view_orbit=0.0
+
+	var dest_y=sample_stand_y(dest_xz.x,dest_xz.y)
+	route.clear()
+	target_id=0
+	goal=-1
+	marker.hide()
+	hero.position=Vector3(dest_xz.x,dest_y,dest_xz.y)
+	hero.rotation.y=PI
+	var bp=hero.position+Vector3(1.29,0,.36)
+	if hero.position.distance_to(WINDBELL_ORIGIN)<43 and not walkable_local(bp-WINDBELL_ORIGIN):
+		bp=hero.position
+	bp.y=sample_stand_y(bp.x,bp.z)
+	buddy.position=bp
+	orbit=view_orbit
+	pitch=0.26
+	zoom=17.5
+	clear_intent()
+	if region_id=="windbell_plains":
+		pitch=.096
+		zoom=8.07
+	focus=hero.position+Vector3.UP*1.8
+	if mode=="world_map": close_book()
+	_sync_stream_chunks(true)
+	_update_current_region(silent)
+	update_view(1.0)
+	update_tags()
+	ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
+	if not silent:
+		chime(880)
+		info("已抵达「%s」 · %s"%[r["name"],r["level_range"]],2.8)
+
+
+func _update_current_region(silent:bool=false):
+	var r:Dictionary
+	if on_sky_realm:
+		r=WorldLayoutData.get_region("aetherial_sky_sanctuary")
+	else:
+		r=WorldLayoutData.get_region_at_xz(get_player_xz())
+	var rid:String=r["id"]
+	if rid!=current_region_id or silent:
+		current_region_id=rid
+		ui.set_region_display(r["name"],r["level_range"])
+		var newly=registry.mark_region_discovered(rid)
+		if newly and not silent:
+			chime(988)
+			info("发现新区域：%s  ·  %s"%[r["name"],r["level_range"]],3.2)
+
+
 func reset_view():
-	orbit=0.0
-	pitch=0.47
-	zoom=14.15
+	orbit=.066
+	pitch=.096
+	zoom=8.07
 	chime(523)
 
+
 func update_view(dt):
-	var follow=lerpf(0.96,0.57,smoothstep(8.0,14.15,zoom))
-	focus=focus.lerp(hero.position*follow+Vector3.UP*1.12,1-exp(-6*dt))
+	var shoulder=1.-smoothstep(.17,.49,pitch)
+	var target_focus=hero.position+Vector3.UP*(1.35+shoulder*1.42)+Vector3(cos(orbit),0,-sin(orbit))*shoulder*1.37
+	focus=focus.lerp(target_focus,1.0 if dt<=0.0 else 1.0-exp(-7.5*dt))
 	var dir=Vector3(sin(orbit)*cos(pitch),sin(pitch),cos(orbit)*cos(pitch))
-	camera.position=focus+dir*zoom
+	var cam_pos=focus+dir*zoom
+	if not on_sky_realm:
+		var ground_under_cam=TerrainH.sample_height(cam_pos.x,cam_pos.z)+1.15
+		if cam_pos.y<ground_under_cam:
+			cam_pos.y=ground_under_cam
+	camera.position=cam_pos
 	camera.look_at(focus)
-	# Lower near-side scenery when it would cover the playable area.
-	for entry in art.tall:
-		var t=entry[0]
-		var along=(t.position-focus).dot(Vector3(sin(orbit),0,cos(orbit)))
-		var near=smoothstep(3.4,6.6,along)
-		var shrink=lerpf(1.0,0.21,near)
-		t.scale=Vector3.ONE*entry[1]*shrink
+	update_occlusion()
 
 func update_tags():
+	var near_wb=hero.position.distance_to(WINDBELL_ORIGIN)<42.0
 	var placed=[]
-	ui.sign.visible=found.size()==3 and not lit
+	var sign_pos=wb_world(art.PORCH)+Vector3.UP*1.82
+	ui.sign.visible=near_wb and found.size()==3 and not lit and unobstructed(sign_pos) and camera.is_position_in_frustum(sign_pos)
 	if ui.sign.visible:
-		var pos=camera.unproject_position(art.PORCH+Vector3.UP*1.82)
+		var pos=camera.unproject_position(sign_pos)
 		ui.sign.position=Vector2(clampf(pos.x-57,15,1150),clampf(pos.y-32,118,554))
 		placed.append(ui.sign.position)
 	for i in range(1,4):
-		if not wild[i].visible: continue
 		var tag=ui.tags[i-1]
 		var p=wild[i].position+Vector3.UP*(2.02 if i==1 else 1.66)
+		if not near_wb or not wild[i].visible or not camera.is_position_in_frustum(p) or not unobstructed(p) or hero.position.distance_to(p)>10.:
+			tag.visible=false
+			continue
+		tag.visible=true
 		var q=camera.unproject_position(p)
 		var p2=Vector2(clampf(q.x-57,12,1154),clampf(q.y-44,112,603))
 		for attempt in 4:
@@ -251,109 +516,366 @@ func update_tags():
 		tag.position=p2
 		tag.modulate=Color("fff4ad") if target_id==i else Color.WHITE
 
-func cell(p):
-	return Vector2i(roundi(p.x*5),roundi(p.z*5))
 
-func walkable(p):
-	if p.length()>RADIUS: return false
-	for obstacle in art.obstacles:
-		if p.distance_to(Vector3(obstacle.x,0,obstacle.z))<obstacle.y: return false
-	return true
+const SCALE=3.0
+const LIMIT=144
+var obscured:Array[RID]=[]
+var stop_id=-1
+var visit_pet=-1
+
+func cell(p):
+	return Vector2i(roundi(p.x*SCALE),roundi(p.z*SCALE))
+
+func local_point(c):
+	return Vector3(c.x/SCALE,0,c.y/SCALE)
+
+func walkable_local(p):
+	return grid.is_in_boundsv(cell(p)) and not grid.is_point_solid(cell(p))
 
 func build_grid():
-	grid.region=Rect2i(-49,-49,99,99)
+	grid.region=Rect2i(-LIMIT,-LIMIT,2*LIMIT+1,2*LIMIT+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 	grid.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 	grid.update()
-	for i in range(-49,50):
-		for j in range(-49,50):
-			grid.set_point_solid(Vector2i(i,j),not walkable(Vector3(i,0,j)/5.0))
+	for b in art.bounds:
+		var c=Vector2i((b[0]*SCALE).round())
+		var half=b[1]+Vector2.ONE*.47
+		var r=ceili(half.length()*SCALE)+1
+		for i in range(-r,r+1):
+			for j in range(-r,r+1):
+				var index=c+Vector2i(i,j)
+				var delta=(Vector2(index)/SCALE-b[0]).rotated(b[2]).abs()
+				if delta.x<half.x and delta.y<half.y and grid.is_in_boundsv(index):
+					grid.set_point_solid(index)
 
-func clear_line(a,b):
-	var steps=ceili(a.distance_to(b)/0.08)+1
-	for j in range(1,steps+1):
-		if not walkable(a.lerp(b,j/float(steps))): return false
+func clear_line_local(a,b):
+	# Every cell crossed by the segment, including both sides of a corner.
+	var cur=cell(a)
+	var dest=cell(b)
+	var p=Vector2(a.x,a.z)*SCALE
+	var d=Vector2(b.x-a.x,b.z-a.z)*SCALE
+	var step=Vector2i(signi(dest.x-cur.x),signi(dest.y-cur.y))
+	var gap=Vector2(1./maxf(.00001,absf(d.x)),1./maxf(.00001,absf(d.y)))
+	var edge=(Vector2(cur)+Vector2(step)*.5-p).abs()*gap
+	while cur!=dest:
+		if dest.x!=cur.x and (dest.y==cur.y or edge.x<edge.y):
+			if absf(edge.x-edge.y)<.0001 and grid.is_point_solid(cur+Vector2i(0,step.y)): return false
+			cur.x+=step.x
+			edge.x+=gap.x
+		else:
+			if absf(edge.x-edge.y)<.0001 and grid.is_point_solid(cur+Vector2i(step.x,0)): return false
+			cur.y+=step.y
+			edge.y+=gap.y
+		if grid.is_point_solid(cur): return false
 	return true
 
-func navigate(dest):
+func nearest_cell(p):
+	var origin=cell(p)
+	if not grid.is_point_solid(origin): return origin
+	for r in range(1,23):
+		var best=null
+		var cost=INF
+		for i in range(-r,r+1):
+			for s in [-1,1]:
+				for c in [origin+Vector2i(i,s*r),origin+Vector2i(s*r,i)]:
+					if not grid.is_in_boundsv(c) or grid.is_point_solid(c): continue
+					var score=local_point(c).distance_to(p)+.015*wb_world(local_point(c)).distance_to(hero.position)
+					if score<cost:
+						cost=score
+						best=c
+		if best!=null: return best
+	return null
+
+func town_path(a,b):
+	var start=nearest_cell(a)
+	var end=nearest_cell(b)
+	if start==null or end==null: return []
+	var path=grid.get_id_path(start,end)
+	if path.is_empty(): return []
+	var result=[]
+	var last=local_point(start)
+	if a.distance_to(last)>.005: result.append(wb_world(last))
+	for i in range(1,path.size()):
+		if not clear_line_local(last,local_point(path[i])):
+			last=local_point(path[i-1])
+			result.append(wb_world(last))
+	result.append(wb_world(local_point(end)))
+	return result
+
+# Route the part of any long walk that crosses the town through its obstacle grid.
+func bypass_town():
+	var result=[]
+	var prev=hero.position
+	for point in route:
+		# Ignore terrain-only navigation waypoints inside town. Their sampled
+		# coordinates can be inside houses or differ from the snapped endpoint.
+		var local=point-WINDBELL_ORIGIN
+		if point!=route.back() and maxf(absf(local.x),absf(local.z))<47.: continue
+		var a=prev-WINDBELL_ORIGIN
+		var b=point-WINDBELL_ORIGIN
+		a.y=0
+		b.y=0
+		var area=AABB(Vector3(-47,-1,-47),Vector3(94,2,94))
+		var enter=a if area.has_point(a) else area.intersects_segment(a,b)
+		if enter!=null:
+			var leave=b if area.has_point(b) else area.intersects_segment(b,a)
+			if leave==null: break
+			if enter!=a: result.append(wb_world(enter))
+			var segment=town_path(enter,leave)
+			if segment.is_empty(): break
+			result.append_array(segment)
+			if leave!=b: result.append(point)
+		else: result.append(point)
+		prev=point
+	route=result
+
+func update_occlusion():
+	for rid in obscured:
+		var obj=PhysicsServer3D.body_get_object_instance_id(rid)
+		var body=instance_from_id(obj)
+		if body in art.props: art.props[body].show()
+	obscured.clear()
+	art.street.visible=hero.position.distance_to(WINDBELL_ORIGIN)<335.
+	art.creatures.visible=hero.position.distance_to(WINDBELL_ORIGIN)<88.
+	if continent.sky_realm_node:
+		continent.sky_realm_node.visible=camera.position.distance_to(continent.sky_realm_node.global_position)<420.
+	if not art.creatures.visible: return
+	var shoulder=Vector3(cos(orbit),0,-sin(orbit))*.38
+	for offset in [Vector3.UP*.64,Vector3.UP*1.92+shoulder,Vector3.UP*1.92-shoulder,Vector3.UP*2.34]:
+		for i in 10:
+			var ray=PhysicsRayQueryParameters3D.create(hero.position+offset,camera.position,12,obscured)
+			ray.hit_from_inside=true
+			var h=get_world_3d().direct_space_state.intersect_ray(ray)
+			if h.is_empty(): break
+			obscured.append(h.rid)
+			if h.collider in art.props: art.props[h.collider].hide()
+
+func unobstructed(point):
+	if camera.is_position_behind(point): return false
+	if hero.position.distance_to(WINDBELL_ORIGIN)>96: return true
+	var r=PhysicsRayQueryParameters3D.create(camera.position,point,12,obscured)
+	return get_world_3d().direct_space_state.intersect_ray(r).is_empty()
+
+func clear_intent():
 	goal=-1
-	dest=dest.limit_length(RADIUS-0.18)
-	for o in art.obstacles:
-		var center=Vector3(o.x,0,o.z)
-		if dest.distance_to(center)<o.y+0.1:
-			dest=center+(hero.position-center).normalized()*(o.y+0.17)
-			dest=dest.limit_length(RADIUS-0.18)
+	target_id=0
+	stop_id=-1
+	visit_pet=-1
+	explore_target_id=""
 	route.clear()
-	if not clear_line(hero.position,dest):
-		var pts=grid.get_id_path(nearest_cell(hero.position),nearest_cell(dest),true)
-		var last=hero.position
-		for i in range(1,pts.size()):
-			var p=Vector3(pts[i].x,0,pts[i].y)/5.0
-			if not clear_line(last,p):
-				last=Vector3(pts[i-1].x,0,pts[i-1].y)/5.0
-				route.append(last)
-		if not clear_line(last,dest):
-			info("前面走不通，试试旁边的草地。")
-			target_id=0
+	marker.hide()
+
+func notes():
+	if mode not in ["guide","island"]: return
+	mode="notes"
+	touch_input.reset()
+	notice=0
+	ui.town_notes()
+
+func guide():
+	if mode!="island": return
+	notice=0
+	mode="guide"
+	touch_input.reset()
+	ui.town_guide()
+
+func visit(i):
+	if mode=="guide": close_book()
+	if mode!="island": return
+	if hero.position.distance_to(WINDBELL_ORIGIN)>46: teleport_to_region("windbell_plains",true)
+	clear_intent()
+	navigate(wb_world(art.STOPS[i][1]))
+	stop_id=i
+	info("正在前往  ·  "+art.STOPS[i][0])
+
+func greet(i):
+	clear_intent()
+	navigate(art.residents[i].global_position)
+	visit_pet=i
+
+func town_click(pos):
+	for i in art.residents.size():
+		var pt=art.residents[i].global_position+Vector3.UP*.54
+		if pt.distance_to(hero.position)>16 or not unobstructed(pt): continue
+		var sp=camera.unproject_position(pt)
+		if sp.distance_to(pos)<maxf(18,sp.distance_to(camera.unproject_position(pt+Vector3.UP*.55))):
+			greet(i)
+			return true
+	var from=camera.project_ray_origin(pos)
+	var ray=PhysicsRayQueryParameters3D.create(from,from+camera.project_ray_normal(pos)*62,4,obscured)
+	var hit=get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty(): return false
+	if hit.collider.has_meta("stop"):
+		visit(hit.collider.get_meta("stop"))
+	else:
+		clear_intent()
+		navigate(hit.position+hit.normal*.79)
+	return true
+
+
+func navigate(dest:Vector3,silent=false):
+	goal=-1
+	if on_sky_realm:
+		var sky=WorldLayoutData.get_region("aetherial_sky_sanctuary")
+		var rel=Vector2(dest.x,dest.z)-sky["center"]
+		if rel.length()>44.0:
+			rel=rel.normalized()*44.0
+		var clamped=Vector3(sky["center"].x+rel.x,float(sky["base_elevation"])+5.0,sky["center"].y+rel.y)
+		route=[clamped]
+		marker.position=clamped
+		marker.show()
+		if not silent: chime(660)
+		return
+
+	var a=hero.position-WINDBELL_ORIGIN
+	var b=dest-WINDBELL_ORIGIN
+	a.y=0
+	b.y=0
+	if grid.is_in_boundsv(cell(a)) and grid.is_in_boundsv(cell(b)):
+		route=town_path(a,b)
+		if route.is_empty():
 			marker.hide()
-			route.clear()
+			if not silent: info("这里走不到，试试旁边的路。")
 			return
-	route.append(dest)
+		marker.position=route.back()+Vector3.UP*.08
+		marker.show()
+		if not silent: chime(660)
+		return
+
+	# Open-world 1000m 3D Navigation (chunked NavigationRegion3D + walkable terrain fallback)
+	if not TerrainH.is_walkable_xz(dest.x,dest.z):
+		if not silent: info("前方是水域或陡崖，请沿道路或桥梁通行。",2.0)
+		return
+	dest.y=sample_stand_y(dest.x,dest.z)
+	route.clear()
+
+	var nav_map=get_world_3d().navigation_map
+	var nav_path=NavigationServer3D.map_get_path(nav_map,hero.position,dest,true)
+	if nav_path.size()>=2 and nav_path[nav_path.size()-1].distance_to(dest)<16.0:
+		for i in range(1,nav_path.size()):
+			var wp=nav_path[i]
+			wp.y=sample_stand_y(wp.x,wp.z)
+			route.append(wp)
+	else:
+		# Smooth terrain-sampled multi-step path when clicking distant mountains or bridges
+		var dist_2d=Vector2(hero.position.x,hero.position.z).distance_to(Vector2(dest.x,dest.z))
+		var segs=clampi(ceili(dist_2d/8.0),1,24)
+		for s in range(1,segs+1):
+			var wp=hero.position.lerp(dest,float(s)/float(segs))
+			wp.y=sample_stand_y(wp.x,wp.z)
+			route.append(wp)
+
+	bypass_town()
 	marker.position=dest
 	marker.show()
-	chime(660)
+	if not silent: chime(660)
+
 
 func approach(k):
 	if mode!="island" or not wild[k].visible: return
 	notice=0
+	clear_intent()
 	target_id=k
-	navigate(SPAWNS[k])
+	navigate(wild[k].position)
 
-func click_at(pos):
-	for j in 3:
-		if j in found: continue
-		var center=art.bells[j].get_child(0).global_position
-		var q=camera.unproject_position(center)
-		if q.distance_to(pos)<maxf(21,q.distance_to(camera.unproject_position(center+Vector3.UP*0.46))):
-			track(j)
+
+func _raycast_world(screen_pos:Vector2):
+	var from=camera.project_ray_origin(screen_pos)
+	var dir=camera.project_ray_normal(screen_pos)
+	if on_sky_realm:
+		var sky=WorldLayoutData.get_region("aetherial_sky_sanctuary")
+		var plane_y=float(sky["base_elevation"])+5.0
+		return Plane(Vector3.UP,plane_y).intersects_ray(from,dir)
+	var query=PhysicsRayQueryParameters3D.create(from,from+dir*1200.0,1)
+	var hit=get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		return hit["position"]
+	# Fallback analytical ray-march against continuous TerrainHeight for distant clicks
+	var t=6.0
+	while t<750.0:
+		var pt=from+dir*t
+		if pt.y<=TerrainH.sample_height(pt.x,pt.z):
+			return Vector3(pt.x,TerrainH.sample_height(pt.x,pt.z),pt.z)
+		t+=maxf(2.5,t*0.035)
+	return null
+
+
+func click_at(pos,is_hold=false):
+	var near_wb=hero.position.distance_to(WINDBELL_ORIGIN)<38.0
+	if not is_hold:
+		var exp_hit=explore.pick_at_screen(camera,pos,hero.position,unobstructed)
+		if exp_hit!="":
+			clear_intent()
+			target_id=0
+			goal=-1
+			explore_target_id=exp_hit
+			navigate(explore.get_point_pos(exp_hit))
 			return
-	if camera.unproject_position(art.PORCH+Vector3.UP*1.17).distance_to(pos)<30:
-		if found.size()==3 and not lit: track(3)
-		else: open_quest()
-		return
-	for k in range(1,4):
-		if not wild[k].visible: continue
-		var v=camera.unproject_position(SPAWNS[k]+Vector3.UP*0.7)
-		var reach=v.distance_to(camera.unproject_position(SPAWNS[k]+Vector3.UP*1.48))
-		if pos.distance_to(v)<reach+8:
-			approach(k)
+	if not is_hold and near_wb:
+		for j in 3:
+			if j in found: continue
+			var center=art.bells[j].get_child(0).global_position
+			if not unobstructed(center): continue
+			var q=camera.unproject_position(center)
+			if q.distance_to(pos)<maxf(21,q.distance_to(camera.unproject_position(center+Vector3.UP*0.46))):
+				track(j)
+				return
+		var porch_p=wb_world(art.PORCH)+Vector3.UP*1.17
+		if unobstructed(porch_p) and camera.unproject_position(porch_p).distance_to(pos)<30:
+			if found.size()==3 and not lit: track(3)
+			else: open_quest()
 			return
-	var dest=Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(pos),camera.project_ray_normal(pos))
-	if dest!=null and dest.length()<12.2:
-		target_id=0
+		for k in range(1,4):
+			if not wild[k].visible: continue
+			var wp=wild[k].position+Vector3.UP*0.7
+			if not unobstructed(wp): continue
+			var v=camera.unproject_position(wp)
+			var reach=v.distance_to(camera.unproject_position(wp+Vector3.UP*0.78))
+			if pos.distance_to(v)<reach+8:
+				approach(k)
+				return
+		if town_click(pos): return
+	var dest=_raycast_world(pos)
+	if dest!=null:
+		clear_intent()
+		explore_target_id=""
 		notice=0
-		navigate(dest)
+		navigate(dest,is_hold)
+
+
+func _orbit_delta(d_orbit:float,d_pitch:float):
+	orbit+=d_orbit
+	pitch=clampf(pitch+d_pitch,.095,1.05)
+
+
+func _zoom_delta(d_zoom:float):
+	zoom=clampf(zoom+d_zoom,7.5,42.0)
+
 
 func _unhandled_input(e):
+	# Retain touch-to-mouse emulation on UI buttons only.
+	if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
-			if mode in ["book","quest"]: close_book()
+			if mode in ["book","quest","world_map","guide","notes"]: close_book()
 			elif mode in ["duel","result"]: return_home()
 			else: reset_view()
+		elif e.keycode==KEY_M:
+			if mode in ["island","world_map"]: open_world_map()
 	if mode!="island": return
-	if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-		orbit-=e.relative.x*0.008
-		pitch=clampf(pitch+e.relative.y*0.005,0.32,1.037)
-	if e is InputEventMouseButton and e.pressed:
-		match e.button_index:
-			MOUSE_BUTTON_LEFT: click_at(e.position)
-			MOUSE_BUTTON_WHEEL_UP: zoom=maxf(8.0,zoom-0.83)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom=minf(22.0,zoom+0.83)
+	touch_input.handle_event(e,click_at,_orbit_delta,_zoom_delta)
+
+
+func _input(e):
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
+		touch_input.left_held=false
 
 func _process(dt):
 	elapsed+=dt
 	art.animate(elapsed,dt)
+	continent.animate(elapsed)
+	explore.animate(elapsed)
 	var desired=1.0 if night else 0.0
 	if lighting!=desired:
 		lighting=move_toward(lighting,desired,dt*0.64)
@@ -361,54 +883,105 @@ func _process(dt):
 	notice-=dt
 	if notice<=0: ui.toast.get_parent().hide()
 	if mode=="island":
+		var event_msg=art.pond_visit(hero.position-WINDBELL_ORIGIN,dt,night)
+		if event_msg!="" and notice<=0: info(event_msg,3.)
+		touch_input.tick_hold(dt,click_at)
 		move_hero(dt)
+		art.promenade(self,minf(dt,.091))
+		_sync_stream_chunks(false)
+		region_check_timer+=dt
+		if region_check_timer>=0.25:
+			region_check_timer=0.0
+			_update_current_region(false)
 		if mode=="island":
 			update_view(dt)
 			update_tags()
+			ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	for i in range(1,4):
+		if not art.walks[11+i].path.is_empty(): continue
 		wild[i].get_child(1).position.y=0.616+0.062*sin(elapsed*2.83+i)
 		wild[i].get_child(1).rotation.z=0.064*sin(elapsed*1.78+i)
 	if mode in ["duel","result"]:
 		fighter.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7)
 		rival.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7+2)
 
+
 func move_hero(dt):
 	var moving=not route.is_empty()
 	var body=hero.get_child(1)
 	if moving:
-		var d=route[0]-hero.position
-		hero.rotation.y=lerp_angle(hero.rotation.y,atan2(d.x,d.z),1-exp(-16*dt))
-		hero.position=hero.position.move_toward(route[0],dt*4.33)
-		if hero.position.distance_to(route[0])<0.012: route.pop_front()
-		if target_id and hero.position.distance_to(SPAWNS[target_id])<1.42:
+		var next_pt:Vector3=route[0]
+		var d_xz=Vector3(next_pt.x-hero.position.x,0.0,next_pt.z-hero.position.z)
+		if d_xz.length()>0.01:
+			hero.rotation.y=lerp_angle(hero.rotation.y,atan2(d_xz.x,d_xz.z),1-exp(-16*dt))
+		var in_clearing=hero.position.distance_to(WINDBELL_ORIGIN)<47.0
+		var speed=4.8 if in_clearing else 8.4
+		var next_pos=Vector3(hero.position.x,0,hero.position.z).move_toward(Vector3(next_pt.x,0,next_pt.z),dt*speed)
+		if (in_clearing and not walkable_local(next_pos-WINDBELL_ORIGIN)) or (not on_sky_realm and not in_clearing and not TerrainH.is_walkable_xz(next_pos.x,next_pos.z)):
+			route.clear()
+			marker.hide()
+			moving=false
+		else:
+			next_pos.y=sample_stand_y(next_pos.x,next_pos.z)
+			hero.position=next_pos
+			if Vector2(hero.position.x,hero.position.z).distance_to(Vector2(next_pt.x,next_pt.z))<0.001:
+				route.pop_front()
+		if stop_id>=0 and hero.position.distance_to(wb_world(art.STOPS[stop_id][1]))<.39:
+			info(art.STOPS[stop_id][0]+"  ·  "+art.STOPS[stop_id][2],4.5)
+			chime(784)
+			clear_intent()
+		if visit_pet>=0 and hero.position.distance_to(art.residents[visit_pet].global_position)<1.38:
+			info(art.LOCALS[visit_pet][3],3.4)
+			chime(988)
+			clear_intent()
+		if target_id and hero.position.distance_to(wild[target_id].position)<1.65:
 			start_duel(target_id)
 			return
-		if goal>=0 and hero.position.distance_to(goal_position(goal))<0.89:
+		if target_id and route.is_empty(): target_id=0
+		if goal>=0 and hero.position.distance_to(goal_position(goal))<1.15:
 			collect()
+		if explore_target_id!="" and hero.position.distance_to(explore.get_point_pos(explore_target_id))<2.6:
+			var pt=explore.collect_point(explore_target_id,registry)
+			explore_target_id=""
+			route.clear()
+			marker.hide()
+			if not pt.is_empty():
+				chime(1047 if pt["kind"]=="chest" else 880)
+				info("探索「%s」 · %s"%[pt["title"],pt["reward"]],3.6)
+				ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
+				save_game()
 		if route.is_empty(): marker.hide()
-		wave+=dt*14
+		wave+=dt*(14.0 if in_clearing else 17.0)
 		marker.scale=Vector3.ONE*(1+0.144*sin(elapsed*6.0))
 	body.position.y=abs(sin(wave))*0.09 if moving else 0.015*sin(elapsed*2.4)
 	for i in 2:
 		body.get_child(i).rotation.x=sin(wave)*0.697*(1 if i==0 else -1) if moving else 0.0
-	var diff=hero.position-buddy.position
-	if diff.length()>1.39:
-		buddy.position=buddy.position.move_toward(hero.position,minf(dt*4.85,diff.length()-1.23))
-		buddy.rotation.y=lerp_angle(buddy.rotation.y,atan2(diff.x,diff.z),1-exp(-10*dt))
+	var diff_xz=Vector3(hero.position.x-buddy.position.x,0,hero.position.z-buddy.position.z)
+	if diff_xz.length()>1.48:
+		var step=minf(dt*9.2,diff_xz.length()-1.28)
+		var b_next=Vector3(buddy.position.x,0,buddy.position.z)+diff_xz.normalized()*step
+		b_next.y=sample_stand_y(b_next.x,b_next.z)
+		buddy.position=b_next
+		buddy.rotation.y=lerp_angle(buddy.rotation.y,atan2(diff_xz.x,diff_xz.z),1-exp(-10*dt))
 	else:
 		buddy.rotation.y=lerp_angle(buddy.rotation.y,orbit,1-exp(-2*dt))
 	buddy.get_child(1).position.y=0.61+abs(sin(elapsed*(7 if moving else 2.5)))*(0.265 if moving else 0.114)
 
+
 func book():
 	if mode!="island": return
 	mode="book"
+	touch_input.reset()
 	notice=0
 	chime(784)
 	ui.collection()
 
+
 func close_book():
 	ui.overlay.hide()
+	touch_input.reset()
 	mode="island"
+
 
 func choose(k):
 	if k not in friends: return
@@ -423,15 +996,19 @@ func choose(k):
 	info("现在和"+ui.NAMES[k]+"一起探险。")
 	save_game()
 
+
 func max_enemy():
 	return [0,10,13,16][opponent]
+
 
 func attack():
 	var pattern=PATTERNS[opponent]
 	return pattern[turn%pattern.size()]
 
+
 func power():
 	return [6,6,7,8][chosen]
+
 
 func start_duel(k):
 	opponent=k
@@ -445,8 +1022,11 @@ func start_duel(k):
 	buddy.hide()
 	for i in range(1,4): wild[i].hide()
 	art.npc.hide()
+	touch_input.reset()
 	for bell in art.bells: bell.hide()
-	arena=art.joint(self)
+	art.creatures.hide()
+	for obj in art.props.values(): obj.show()
+	arena=art.joint(self,wb_world(Vector3(0,.08,6.5)))
 	fighter=art.pet(arena,chosen)
 	if lit: art.crown(fighter)
 	rival=art.pet(arena,k)
@@ -459,8 +1039,9 @@ func start_duel(k):
 		art.ring(arena,f.position+Vector3.UP*0.074,1.21,0.038,color)
 		art.ring(arena,f.position+Vector3.UP*0.074,1.33,0.014,color)
 	for item in art.tall: item[0].scale=Vector3.ONE*item[1]
-	camera.position=Vector3(0,3.17,7.66)
-	camera.look_at(Vector3(0,1.1,0))
+	camera.fov=44
+	camera.position=arena.position+Vector3(0,3.17,7.66)
+	camera.look_at(arena.position+Vector3(0,1.1,0))
 	hp=12
 	enemy_hp=max_enemy()
 	turn=0
@@ -468,6 +1049,7 @@ func start_duel(k):
 	ui.duel()
 	ui.duel_update("留意对手的下一击，重击时用守护")
 	chime(494)
+
 
 func act(index):
 	if busy or mode!="duel" or (index==2 and charge<2): return
@@ -517,6 +1099,7 @@ func act(index):
 	tw.tween_interval(0.19)
 	tw.tween_callback(finish_turn)
 
+
 func finish_turn():
 	busy=false
 	if hp==0 or enemy_hp==0:
@@ -529,14 +1112,17 @@ func finish_turn():
 		ui.result(won,won and fresh and friends.size()==4,fresh)
 		chime(1175 if won else 262)
 
+
 func retry():
 	if busy: return
 	return_home()
 	start_duel(opponent)
 
+
 func take_friend():
 	return_home()
 	choose(opponent)
+
 
 func return_home():
 	if busy or mode not in ["result","duel"]: return
@@ -546,34 +1132,37 @@ func return_home():
 	ui.battle.queue_free()
 	ui.world.show()
 	hero.show()
+	camera.fov=55
+	art.creatures.show()
 	art.npc.show()
 	refresh_quest()
 	new_buddy()
-	focus=hero.position*0.57+Vector3.UP*1.12
-	update_view(0)
+	focus=hero.position+Vector3.UP*1.55
+	update_view(0.0)
 	update_tags()
-	if friends.size()==4: info("已集齐所有星灵。点击岛上的伙伴可以再次切磋。")
+	if friends.size()==4: info("已集齐风铃小镇初始星灵，可以沿大路前往星露小镇与星辉城堡！")
 
 
 func apply_light():
 	var u=smoothstep(0,1,lighting)
-	sun.light_energy=lerpf(2.05,0.72,u)
+	sun.light_energy=lerpf(1.13,0.55,u)
 	sun.light_color=Color("fff2d9").lerp(Color("b2c7ff"),u)
-	env.ambient_light_color=Color("c3dafa").lerp(Color("7985cf"),u)
-	env.ambient_light_energy=lerpf(0.84,0.63,u)
-	sky_mat.sky_top_color=Color("46b7fa").lerp(Color("161747"),u)
-	sky_mat.sky_horizon_color=Color("a9efff").lerp(Color("674e9b"),u)
-	sky_mat.ground_horizon_color=sky_mat.sky_horizon_color
-	sky_mat.ground_bottom_color=Color("59bfef").lerp(Color("132e75"),u)
-	env.fog_light_color=Color("acdcef").lerp(Color("534a91"),u)
-	env.glow_intensity=lerpf(0.34,0.94,u)
+	env.ambient_light_color=Color("e1dfff").lerp(Color("7985cf"),u)
+	env.ambient_light_energy=lerpf(0.66,0.42,u)
+	sky_mat.set_shader_parameter("night",u)
+	env.fog_light_color=Color("b9e4f5").lerp(Color("534a91"),u)
+	env.glow_enabled=quality.get_preset()["glow_enabled"]
+	env.glow_intensity=lerpf(0.30,0.88,u)
 	art.glow_paint.emission_energy_multiplier=lerpf(0.39,4.6,u)
-	for lamp in art.lanterns: lamp.light_energy=3.86*u
+	art.detail_level(quality.current_tier,u)
+	for lamp in art.lanterns: lamp.light_energy=3.04*u
 	art.light_festival(u)
+
 
 func refresh_quest():
 	for i in 3: art.bells[i].visible=i not in found
 	ui.quest_text(found.size(),lit,night)
+
 
 func open_quest():
 	if mode!="island": return
@@ -588,16 +1177,21 @@ func open_quest():
 	ui.journal(found)
 	chime(523)
 
+
 func goal_position(i):
-	return art.PORCH+Vector3(0.23,0,0.38) if i==3 else art.SEEDS[i]
+	return wb_world(art.PORCH+Vector3(0.23,0,0.38)) if i==3 else wb_world(art.SEEDS[i])
+
 
 func track(i):
 	if mode=="quest": close_book()
 	if mode!="island" or lit or i in found or (i==3 and found.size()<3): return
-	target_id=0
+	if hero.position.distance_to(WINDBELL_ORIGIN)>45.0:
+		teleport_to_region("windbell_plains",true)
+	clear_intent()
 	notice=0
 	navigate(goal_position(i))
 	if not route.is_empty(): goal=i
+
 
 func collect():
 	var k=goal
@@ -607,11 +1201,13 @@ func collect():
 	if k==3:
 		lit=true
 		night=true
+		registry.set_entity_state("windbell_lantern_sign","lit")
 		art.crown(buddy)
 		info("风灯节开始了！获得星冠，左下角可切换昼夜。",5.0)
 		for i in 5: get_tree().create_timer(0.16*i).timeout.connect(chime.bind([523,659,784,988,1047][i]))
 	elif k>=0 and k not in found:
 		found.append(k)
+		registry.set_entity_state("windbell_bell_%d"%k,"collected")
 		chime([659,784,988][found.size()-1])
 		info("三枚风铃到齐了，去风车旁的星星路牌点灯吧！" if found.size()==3 else "拾起一枚风铃     %d / 3"%found.size(),2.6)
 	else: return
@@ -619,18 +1215,8 @@ func collect():
 	save_game()
 
 
-func nearest_cell(p):
-	var origin=cell(p)
-	if not grid.is_point_solid(origin): return origin
-	var best=origin
-	var nearest=INF
-	for dx in range(-2,3):
-		for dz in range(-2,3):
-			var c=origin+Vector2i(dx,dz)
-			if not grid.is_in_boundsv(c) or grid.is_point_solid(c): continue
-			var test=Vector3(c.x,0,c.y)/5.0
-			if p.distance_to(test)<nearest and clear_line(p,test):
-				nearest=p.distance_to(test)
-				best=c
-	return best
 
+func find_pet(k):
+	close_book()
+	if hero.position.distance_to(WINDBELL_ORIGIN)>46: teleport_to_region("windbell_plains",true)
+	approach(k)

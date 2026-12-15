@@ -6,8 +6,8 @@ const WIND=preload("res://grass.gdshader")
 const POOL=Vector3(-4.5,0,4.83)
 const MILL=Vector3(-4.85,0,-5.4)
 const INN=Vector3(4.62,0,-6.1)
-const SEEDS=[Vector3(-2.36,0,3.79),Vector3(2.32,0,-2.68),Vector3(5.39,0,3.19)]
-const PORCH=Vector3(-3.3,0,-3.69)
+const SEEDS=[Vector3(-15.7,0,14.98),Vector3(-6.64,0,-.91),Vector3(12,0,11.7)]
+const PORCH=Vector3(-20.1,0,-16.52)
 var lanterns=[]
 var bulbs=[]
 var motes=[]
@@ -256,31 +256,33 @@ func tree(parent,p,k,size):
 					orb(t,q+d*0.766-0.18*Y,Vector3.ONE*0.134,"ff7737" if k==1 else "fff0d9",10)
 	return t
 
-func park(parent):
+func park(parent, open_world = false):
 	rng.seed=454
 	glow_paint=paint("ffdb79")
 	glow_paint.emission_enabled=true
 	glow_paint.emission=Color("ffb357")
 	glow_paint.emission_energy_multiplier=0.39
-	island(parent,12.4,7.1)
+	if not open_world:
+		island(parent,12.4,7.1)
 	var turf=drum(parent,-Y*0.022,12.33,12.33,0.048,"6ba135",96)
 	shader_on(turf,GROUND)
-	for i in 13:
-		var a=i*TAU/13
-		var d=rng.randf_range(24,41)
-		var t=joint(parent,Vector3(sin(a)*d,rng.randf_range(-5,0.7),cos(a)*d))
-		island(t,3.82,6.15)
-		for j in 7:
-			var sz=rng.randf_range(1.09,3.62)
-			var p=Vector3(sin(j)*2,0,cos(j)*2)
-			drum(t,p+Y*sz*0.46,0.93,0.05,sz,"428173",8)
-	for i in 41:
-		var a=i*TAU/41
-		var d=rng.randf_range(21,39)
-		var c=joint(parent,Vector3(sin(a)*d,rng.randf_range(-9,-3.33),cos(a)*d))
-		clouds.append(c)
-		for j in 4:
-			orb(c,Vector3(2*j-3,rng.randf(),0),Vector3(3.48,rng.randf_range(1.98,4.53),3),"e9fbff",14)
+	if not open_world:
+		for i in 13:
+			var a=i*TAU/13
+			var d=rng.randf_range(24,41)
+			var t=joint(parent,Vector3(sin(a)*d,rng.randf_range(-5,0.7),cos(a)*d))
+			island(t,3.82,6.15)
+			for j in 7:
+				var sz=rng.randf_range(1.09,3.62)
+				var p=Vector3(sin(j)*2,0,cos(j)*2)
+				drum(t,p+Y*sz*0.46,0.93,0.05,sz,"428173",8)
+		for i in 41:
+			var a=i*TAU/41
+			var d=rng.randf_range(21,39)
+			var c=joint(parent,Vector3(sin(a)*d,rng.randf_range(-9,-3.33),cos(a)*d))
+			clouds.append(c)
+			for j in 4:
+				orb(c,Vector3(2*j-3,rng.randf(),0),Vector3(3.48,rng.randf_range(1.98,4.53),3),"e9fbff",14)
 	mill(parent,MILL)
 	var mill_node=blades.get_parent()
 	tall.append([mill_node,1.0,3.1])
@@ -311,6 +313,7 @@ func park(parent):
 		orb(parent,p,Vector3(sz,sz*rng.randf_range(0.64,1.34),sz),["37875a","87b53d","2a7960","8a9f80"][i%4],12)
 	for i in 28:
 		if i in [0,2,5,9,11,12,15,16,18,21,23,25,27]: continue
+		if open_world and i in [3,4,6,7,8,10]: continue
 		var node=joint(parent)
 		node.rotation.y=i*TAU/28
 		for s in [-1,1]:
@@ -345,6 +348,9 @@ func park(parent):
 			for j in 2:
 				orb(wing,Vector3(s*0.055,0,j*0.079),Vector3(0.08-j*0.018,0.013,0.06),["ffe898","fffadc","ff9b84"][i%3],9)
 		wings.append([t,Vector3(rng.randf_range(-7,7),rng.randf_range(0.48,1.43),rng.randf_range(-4.74,6.19))])
+	setup_bells(parent)
+
+func setup_bells(parent):
 	for j in SEEDS.size():
 		var item=joint(parent,SEEDS[j])
 		var bell=joint(item,Y*0.73)
@@ -391,6 +397,18 @@ func animate(time,dt):
 func explorer(parent):
 	var hero=super.explorer(parent)
 	var b=hero.get_child(1)
+	# Layered hair, satchel straps and a feather visible from the trailing camera.
+	for j in range(-4,5):
+		var a=j*.29
+		var hair=orb(b,Vector3(.464*sin(a),1.19,-.068-.447*cos(a)),Vector3(.121,.247+.025*cos(j*4.),.083),"613434" if j%2 else "693635",12)
+		hair.rotation.y=-a
+		hair.rotate_object_local(Vector3.BACK,.22)
+	for s in [-1,1]:
+		block(b,Vector3(.19*s,.618,-.414),Vector3(.055,.25,.042),"763d28")
+		block(b,Vector3(.19*s,.62,-.45),Vector3(.072,.075,.025),"ffc15c")
+	orb(b,Vector3(.384,1.981,-.344),Vector3(.123,.361,.043),"65ad4c").rotation.z=-.55
+	rod(b,Vector3(.247,1.782,-.412),Vector3(.505,2.204,-.396),.014,"ffe38d")
+	orb(b,Vector3(.238,1.824,-.481),Vector3(.082,.082,.037),"ffb83f")
 	for s in [-1,1]:
 		orb(b,Vector3(0.49*s,1.239,0.116),Vector3(0.104,0.119,0.096),"f6ae85")
 		orb(b,Vector3(0.498*s,1.143,0.162),Vector3.ONE*0.036,"ffbb4b")

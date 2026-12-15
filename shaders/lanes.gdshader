@@ -1,0 +1,60 @@
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D shade : filter_linear, repeat_disable;
+uniform float detail=1.;
+float hash(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+}
+float noise(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+void fragment(){
+    vec2 p=(UV-.5)*84.;
+    vec2 q=p+vec2(0.,2.);
+    float d=length(q);
+    float lane=min(abs(p.x)-mix(4.5,2.35,smoothstep(10.,21.,-p.y)),abs(p.y-2.)-2.45);
+    lane=min(lane,min(abs(p.y+18.)-1.89,abs(p.y-16.)-1.85));
+    lane=min(lane,min(abs(p.x+19.),abs(p.x-17.))-1.64);
+    lane=min(lane,d-8.7);
+    if (lane>.45 || length(p)>36.) discard;
+    vec2 t=p/vec2(.586,.364);
+    float n=noise(p*1.87);
+    float fleck=detail>.5?noise(p*39.):.5;
+    vec3 tint=vec3(.801,.671,.61);
+    if(d<8.52) {
+        float r=floor(d*2.59);
+        t=vec2((atan(q.y,q.x)/6.283185+.5)*floor(2.+r*4.41),d*2.59);
+        tint=mod(r+1.,5.)<1.?vec3(.799,.423,.326):vec3(.952,.776,.623);
+        if(r==8. || r==18. || r==21.) tint=vec3(1.,.902,.69);
+    } else if(lane>-.17) {
+        t=vec2((abs(p.x)>4. && abs(p.x)<5.)?p.y:p.x,lane)/vec2(.76,.316);
+        tint=vec3(.985,.831,.663);
+    } else {
+        t+=vec2(n*.162,.082*sin(t.x*.82)+n*.051);
+    }
+    t.x+=mod(floor(t.y),2.)*.5;
+    vec2 cell=floor(t);
+    vec2 local=fract(t)-.5;
+    float block=hash(cell);
+    vec2 jitter=vec2(block-.5,hash(cell+41.)-.5);
+    local+=jitter*.035;
+    vec2 a=abs(local)-vec2(.336,.261);
+    float edge=length(max(a,0.)*vec2(1.32,1.))+.017*(n-.5)+.012*(fleck-.5);
+    float aa=min(.112,max(.009,fwidth(edge)));
+    float seam=smoothstep(.209-aa,.235+aa,edge);
+    vec3 col=mix(tint,vec3(.565,.527,.628),block*(d>8.52?.61:.31));
+    col+=.12*jitter.y+.056*(n-.5)+.069*(fleck-.5);
+    col+=.087*smoothstep(.122,.202,edge)-.083*local.y;
+    vec3 mortar=mix(vec3(.429,.314,.291),vec3(.437,.529,.255),smoothstep(.55,.86,n)*smoothstep(-.89,-.19,lane));
+    col=mix(col,mortar,seam*.91);
+    float occ=texture(shade,UV).r;
+    col*=mix(vec3(.49,.44,.55),vec3(1.),occ);
+    col*=.865+.102*noise(p*.389);
+    NORMAL=normalize(NORMAL+vec3(local.x,-local.y,0.)*smoothstep(.105,.196,edge)*(.19-seam*.16));
+    ALBEDO=col;
+    ROUGHNESS=.859;
+}
