@@ -1,20 +1,25 @@
 extends RefCounted
 class_name BattleStage
 
-## Independent floating 3D Dreamy Starlight Arena overlooking Starlight Castle.
-## Manages arena geometry, light pillars, sideline cheering hero, shield domes,
-## dynamic breathing/action camera, screen shake, and elemental 3D VFX.
+## Left-Right Symmetrical Lok-Kingdom-Style 3D Battle Courtyard Stage.
+## Features:
+## - Wide 9.2m open central spell runway (Fighter at X=-4.6, Rival at X=+4.6)
+## - Smaller, crisp articulated Blender pets (~18-22% screen height) framing the arena
+## - Independent per-fighter toon materials for anime Hit-Flash & Casting/Awakening Aura
+## - Bespoke 3D skill animations per element/move (leaf blades, vine spears, petal cyclone,
+##   leaping star kick, tidal wave rings, hydro geyser, flame darts, sky-fall meteor, barriers)
+## - Tactile hit feedback: Hit-Stop, Hit-Flash, Knockback + Squash-Stretch, 3D Shockwave, Shake
 
 const Data = preload("res://core/battle_data.gd")
 const PAINTED_SHADER = preload("res://shaders/painted.gdshader")
 const ARENA_GLB_PATH := "res://assets/models/windbell/battle_arena.glb"
 
-# Positioned south of Starlight Castle (0, 54..138, -35) high in the open sky
-# so looking North (-Z) frames the real Castle, Snow Peaks, Dragonspine & Sky Sanctuary!
+# Positioned dead-south of Starlight Castle (0, 54..138, -35) overlooking the real 3D Castle!
 const ARENA_POS := Vector3(0.0, 96.0, 118.0)
-const FIGHTER_LOCAL := Vector3(-2.45, 0.0, 0.35)
-const RIVAL_LOCAL := Vector3(2.45, 0.0, 0.35)
-const HERO_LOCAL := Vector3(-4.55, 0.0, 2.05)
+const FIGHTER_LOCAL := Vector3(-4.6, 0.08, 0.2)
+const RIVAL_LOCAL := Vector3(4.6, 0.08, 0.2)
+const HERO_LOCAL := Vector3(-7.45, 0.04, 1.55)
+const PET_SCALE := 1.12
 
 var root: Node3D
 var arena_mat: ShaderMaterial
@@ -22,6 +27,10 @@ var arena_scene: PackedScene
 var fighter: Node3D
 var rival: Node3D
 var sideline_hero: Node3D
+var mat_fighter: ShaderMaterial
+var mat_rival: ShaderMaterial
+var ring_p: Node3D
+var ring_e: Node3D
 var shield_p: Node3D
 var shield_e: Node3D
 var pillar_beams: Array[MeshInstance3D] = []
@@ -33,6 +42,8 @@ var cam_focus_bias := Vector3.ZERO
 var cam_zoom_bias := 0.0
 var shake_trauma := 0.0
 var entry_progress := 0.0
+var hitstop_timer := 0.0
+var rival_awakened := false
 
 
 func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool, dusk: float) -> void:
@@ -54,50 +65,52 @@ func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool
 		for m in stage_inst.find_children("*", "MeshInstance3D", true, false):
 			m.material_override = arena_mat
 
-	# 6 Luminous Vertical Sky Light Pillars rising from the colonnade crystals
+	# Twin Symmetrical Sky Light Pillars framing the Starlight Castle vista behind the tall turrets
 	pillar_beams.clear()
 	var beam_mesh := CylinderMesh.new()
-	beam_mesh.top_radius = 0.24
+	beam_mesh.top_radius = 0.22
 	beam_mesh.bottom_radius = 0.42
 	beam_mesh.height = 18.0
 	beam_mesh.radial_segments = 10
 	var beam_mat := StandardMaterial3D.new()
-	beam_mat.albedo_color = Color("7ef2ff38")
+	beam_mat.albedo_color = Color("8af4ff32")
 	beam_mat.emission_enabled = true
-	beam_mat.emission = Color("7eefff")
-	beam_mat.emission_energy_multiplier = 1.4
+	beam_mat.emission = Color("86f0ff")
+	beam_mat.emission_energy_multiplier = 1.35
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for a in [-PI * 0.80, -PI * 0.65, -PI * 0.35, -PI * 0.20, PI * 0.08, PI * 0.92]:
+	for sx in [-5.8, 5.8, -9.6, 9.6]:
+		var bz := -5.6 if absf(sx) < 7.0 else -4.1
 		var bm := MeshInstance3D.new()
 		bm.mesh = beam_mesh
 		bm.material_override = beam_mat
-		bm.position = Vector3(cos(a) * 7.85, 13.8, sin(a) * 7.85)
+		bm.position = Vector3(sx, 14.5 if absf(sx) < 7.0 else 12.6, bz)
 		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bm)
 		pillar_beams.append(bm)
 
-	# Ambient floating golden starlight motes around the rear & flank arena arcs (keep South camera arc clear)
+	# Symmetrical ambient floating starlight motes along the rear & flank arches (South arc kept clear!)
 	floating_motes.clear()
 	for i in 22:
-		var ang := -PI * 1.12 + float(i) * (PI * 1.24) / 21.0
-		var r := 5.6 + fmod(i * 1.37, 2.5)
-		var base_p := Vector3(cos(ang) * r, 0.9 + fmod(i * 0.83, 3.6), sin(ang) * r)
-		var mote = art.star(root, base_p, 0.075, "!ffe994" if i % 2 == 0 else "!8ef5ff")
+		var t := float(i) / 21.0
+		var ang := -PI * 1.06 + t * (PI * 1.12)
+		var r := 7.6 + fmod(i * 1.53, 3.4)
+		var base_p := Vector3(cos(ang) * r, 1.2 + fmod(i * 0.87, 3.8), sin(ang) * r * 0.72)
+		var mote: Node3D = art.star(root, base_p, 0.085, "!ffe994" if i % 2 == 0 else "!8ef5ff")
 		floating_motes.append([mote, base_p, ang])
 
-	# Nighttime warm arena rim lights
+	# Symmetrical nighttime warm courtyard lights
 	night_lights.clear()
-	for lp in [Vector3(-4.2, 4.5, 3.5), Vector3(4.2, 4.5, 3.5)]:
+	for lp in [Vector3(-5.8, 4.8, 2.0), Vector3(5.8, 4.8, 2.0), Vector3(0.0, 5.2, -3.5)]:
 		var ol := OmniLight3D.new()
 		ol.position = lp
-		ol.light_color = Color("ffcf80")
-		ol.omni_range = 16.0
+		ol.light_color = Color("ffd28a")
+		ol.omni_range = 19.0
 		ol.light_energy = 2.6 * dusk
 		root.add_child(ol)
 		night_lights.append(ol)
 
-	# Spawn Fighter & Rival Pets with element-tinted duel rings & Shield Domes
+	# Spawn Articulated Blender Fighter & Rival Pets (smaller ~18-22% viewport height!)
 	var p_data := Data.get_pet(chosen_id)
 	var e_data := Data.get_pet(opponent_id)
 	var p_col: String = Data.get_type_info(p_data["type"])["fx"]
@@ -105,47 +118,72 @@ func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool
 
 	fighter = art.pet(root, chosen_id)
 	fighter.position = FIGHTER_LOCAL
-	fighter.rotation.y = 0.88
-	fighter.scale = Vector3.ONE * 1.56
+	fighter.rotation.y = 1.40
+	fighter.scale = Vector3.ONE * PET_SCALE
 	if has_crown:
 		art.crown(fighter)
+	mat_fighter = _clone_pet_material(art, fighter)
 
 	rival = art.pet(root, opponent_id)
 	rival.position = RIVAL_LOCAL
-	rival.rotation.y = -0.88
-	rival.scale = Vector3.ONE * 1.56
+	rival.rotation.y = -1.40
+	rival.scale = Vector3.ONE * PET_SCALE
+	mat_rival = _clone_pet_material(art, rival)
 
-	for entry in [[FIGHTER_LOCAL, p_col], [RIVAL_LOCAL, e_col]]:
-		var pos: Vector3 = entry[0]
-		var c: String = entry[1]
-		art.ring(root, pos + Vector3.UP * 0.095, 1.32, 0.042, c)
-		art.ring(root, pos + Vector3.UP * 0.095, 1.48, 0.018, "!fff4cc")
+	# Symmetrical animated elemental ground magic circles
+	ring_p = _make_magic_circle(art, FIGHTER_LOCAL, p_col)
+	ring_e = _make_magic_circle(art, RIVAL_LOCAL, e_col)
 
-	shield_p = _make_shield_dome(art, FIGHTER_LOCAL, "!8cf6ff55")
-	shield_e = _make_shield_dome(art, RIVAL_LOCAL, "!ffe08c55")
+	# 3D Translucent Elemental Shield Domes
+	shield_p = _make_shield_dome(art, FIGHTER_LOCAL, "!8cf6ff58")
+	shield_e = _make_shield_dome(art, RIVAL_LOCAL, "!ffe08c58")
 
-	# Spawn Sideline Hero cheering/commanding beside our Fighter!
+	# Sideline Hero cheering neatly on the far left flank (keeps center courtyard symmetrical!)
 	sideline_hero = art.explorer(root)
 	sideline_hero.position = HERO_LOCAL
-	sideline_hero.rotation.y = 1.05
-	sideline_hero.scale = Vector3.ONE * 0.92
+	sideline_hero.rotation.y = 1.15
+	sideline_hero.scale = Vector3.ONE * 0.85
 
 	cam_time = 0.0
 	entry_progress = 0.0
 	cam_focus_bias = Vector3.ZERO
 	cam_zoom_bias = 0.0
 	shake_trauma = 0.0
+	hitstop_timer = 0.0
+	rival_awakened = false
 	set_dusk(dusk)
+
+
+func _clone_pet_material(art, pet_node: Node3D) -> ShaderMaterial:
+	var base_mat: ShaderMaterial = art.get_pet_mat()
+	var cloned := base_mat.duplicate() as ShaderMaterial
+	var model := pet_node.find_child("PetModel", true, false)
+	if model:
+		for m in model.find_children("*", "MeshInstance3D", true, false):
+			m.material_override = cloned
+	return cloned
+
+
+func _make_magic_circle(art, center: Vector3, tone: String) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = center + Vector3.UP * 0.04
+	root.add_child(holder)
+	art.ring(holder, Vector3.ZERO, 1.38, 0.048, tone)
+	art.ring(holder, Vector3.ZERO, 1.68, 0.020, "!fff4cc")
+	for k in 4:
+		var a := k * PI * 0.5
+		art.star(holder, Vector3(cos(a) * 1.54, 0.03, sin(a) * 1.54), 0.14, tone)
+	return holder
 
 
 func _make_shield_dome(art, center: Vector3, tone: String) -> Node3D:
 	var holder := Node3D.new()
-	holder.position = center + Vector3.UP * 0.95
+	holder.position = center + Vector3.UP * 0.88
 	root.add_child(holder)
 	var mi := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 1.25
-	sph.height = 2.2
+	sph.radius = 1.18
+	sph.height = 2.05
 	sph.radial_segments = 16
 	sph.rings = 8
 	mi.mesh = sph
@@ -153,14 +191,14 @@ func _make_shield_dome(art, center: Vector3, tone: String) -> Node3D:
 	sm.albedo_color = Color(tone.trim_prefix("!"))
 	sm.emission_enabled = true
 	sm.emission = Color(tone.trim_prefix("!"))
-	sm.emission_energy_multiplier = 0.7
+	sm.emission_energy_multiplier = 0.75
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(mi)
-	art.ring(holder, Vector3(0, -0.35, 0), 1.32, 0.032, "!a4fff4")
+	art.ring(holder, Vector3(0, -0.32, 0), 1.24, 0.032, "!a4fff4")
 	holder.visible = false
 	return holder
 
@@ -168,6 +206,10 @@ func _make_shield_dome(art, center: Vector3, tone: String) -> Node3D:
 func set_dusk(u: float) -> void:
 	if arena_mat:
 		arena_mat.set_shader_parameter("dusk", u)
+	if mat_fighter:
+		mat_fighter.set_shader_parameter("dusk", u)
+	if mat_rival:
+		mat_rival.set_shader_parameter("dusk", u)
 	for ol in night_lights:
 		if is_instance_valid(ol):
 			ol.light_energy = 2.8 * u
@@ -189,89 +231,549 @@ func pulse_camera(focus_offset: Vector3, zoom_delta: float, shake: float = 0.0) 
 func cheer_hero() -> void:
 	if not is_instance_valid(sideline_hero):
 		return
-	var tw := sideline_hero.create_tween()
-	tw.tween_property(sideline_hero, "position:y", 0.42, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sideline_hero, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_QUAD)
+	var tw: Tween = sideline_hero.create_tween()
+	tw.tween_property(sideline_hero, "position:y", 0.44, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sideline_hero, "position:y", 0.04, 0.16).set_trans(Tween.TRANS_QUAD)
 
 
-func play_elemental_vfx(art, element: String, from_side: String, kind: String) -> void:
+func _side_node(side: String) -> Node3D:
+	return fighter if side == "player" else rival
+
+
+func _side_mat(side: String) -> ShaderMaterial:
+	return mat_fighter if side == "player" else mat_rival
+
+
+func _side_ring(side: String) -> Node3D:
+	return ring_p if side == "player" else ring_e
+
+
+func _side_home(side: String) -> Vector3:
+	return FIGHTER_LOCAL if side == "player" else RIVAL_LOCAL
+
+
+func _make_fx_mat(hex_col: String, alpha: float = 0.85, emit_energy: float = 1.6) -> StandardMaterial3D:
+	var sm := StandardMaterial3D.new()
+	var c := Color(hex_col.trim_prefix("!"))
+	c.a = alpha
+	sm.albedo_color = c
+	sm.emission_enabled = true
+	sm.emission = Color(c.r, c.g, c.b, 1.0)
+	sm.emission_energy_multiplier = emit_energy
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if alpha < 0.99:
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return sm
+
+
+func _spawn_shockwave(pos: Vector3, hex_col: String, start_r: float, end_r: float, dur: float, vertical: bool = false) -> void:
 	if not is_instance_valid(root):
 		return
-	var fx_col: String = Data.get_type_info(element)["fx"]
-	var src := FIGHTER_LOCAL if from_side == "player" else RIVAL_LOCAL
-	var dst := RIVAL_LOCAL if from_side == "player" else FIGHTER_LOCAL
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.72
+	tm.outer_radius = 1.0
+	tm.rings = 24
+	tm.ring_segments = 8
+	mi.mesh = tm
+	var sm := _make_fx_mat(hex_col, 0.86, 1.9)
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	if vertical:
+		mi.rotation.z = PI * 0.5
+	mi.scale = Vector3.ONE * start_r
+	root.add_child(mi)
+	var tw: Tween = mi.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * end_r, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sm, "albedo_color:a", 0.0, dur).set_trans(Tween.TRANS_QUAD)
+	tw.chain().tween_callback(mi.queue_free)
 
+
+## Step 1 of an action beat: Anticipation wind-up + caster aura + ground circle surge
+func play_anticipation(art, side: String, element: String, heavy: bool) -> void:
+	if not is_instance_valid(root):
+		return
+	var actor := _side_node(side)
+	var mat := _side_mat(side)
+	var circle := _side_ring(side)
+	var home := _side_home(side)
+	var dir_sign := -1.0 if side == "player" else 1.0
+	var fx_col: String = Data.get_type_info(element)["fx"]
+	var raw_col: String = Data.get_type_info(element)["color"]
+
+	# Subtle camera focus toward the caster
+	pulse_camera(Vector3(dir_sign * 1.45, 0.15, 0.0), -1.1 if heavy else -0.55, 0.0)
+
+	# Caster wind-up crouch & lean back
+	if is_instance_valid(actor):
+		var tw: Tween = actor.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(actor, "position", home + Vector3(dir_sign * 0.45, 0.0, 0.0), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(actor, "scale", Vector3(PET_SCALE * 1.16, PET_SCALE * 0.84, PET_SCALE * 1.12), 0.24).set_trans(Tween.TRANS_QUAD)
+
+	# Caster elemental aura glow ramp
+	if mat:
+		mat.set_shader_parameter("aura_color", Color(raw_col))
+		var mtw: Tween = root.create_tween()
+		mtw.tween_method(func(v: float):
+			if is_instance_valid(mat):
+				mat.set_shader_parameter("aura_glow", v)
+		, 0.0, 1.15 if heavy else 0.72, 0.24)
+		mtw.tween_method(func(v: float):
+			if is_instance_valid(mat):
+				var floor_v := 0.55 if (side == "enemy" and rival_awakened) else 0.0
+				mat.set_shader_parameter("aura_glow", maxf(floor_v, v))
+		, 1.15 if heavy else 0.72, 0.0, 0.52).set_delay(0.35)
+
+	# Ground magic circle surge + converging charge sparks
+	if is_instance_valid(circle):
+		var ctw: Tween = circle.create_tween()
+		ctw.tween_property(circle, "scale", Vector3.ONE * (1.36 if heavy else 1.20), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(circle, "scale", Vector3.ONE, 0.34).set_delay(0.28)
+
+	var spark_cnt := 10 if heavy else 6
+	for j in spark_cnt:
+		var a := j * TAU / float(spark_cnt)
+		var start_p := home + Vector3(cos(a) * 1.75, 0.35 + fmod(j * 0.31, 1.1), sin(a) * 1.75)
+		var st: Node3D = art.star(root, start_p, 0.16 if heavy else 0.12, fx_col)
+		var stw: Tween = st.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(st, "position", home + Vector3(0.0, 0.85, 0.0), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		stw.tween_property(st, "scale", Vector3.ONE * 0.03, 0.28)
+		stw.chain().tween_callback(st.queue_free)
+
+
+## Step 2 of an action beat: Bespoke 3D skill animation across the 9.2m courtyard!
+## Returns the exact flight/impact duration (in seconds) before Hit Impact fires.
+func play_skill_animation(art, side: String, skill_id: String, element: String, kind: String, heavy: bool) -> float:
+	if not is_instance_valid(root):
+		return 0.45
+	var actor := _side_node(side)
+	var src := _side_home(side)
+	var dst := _side_home("enemy" if side == "player" else "player")
+	var fwd_sign := 1.0 if side == "player" else -1.0
+	var fx_col: String = Data.get_type_info(element)["fx"]
+	var raw_col: String = Data.get_type_info(element)["color"]
+
+	# -------------------------------------------------------------------------
+	# A. GUARD / SHIELD / CHARGE SKILLS (Rising Barrier + Orbiting Runes)
+	# -------------------------------------------------------------------------
 	if kind in ["guard", "charge"]:
-		for j in 10:
-			var a := j * TAU / 10.0
-			var st: Node3D = art.star(root, src + Vector3(cos(a) * 1.15, 0.35, sin(a) * 1.15), 0.18, fx_col)
+		if is_instance_valid(actor):
+			var atw: Tween = actor.create_tween()
+			atw.set_parallel(true)
+			atw.tween_property(actor, "position", src + Vector3(0.0, 0.32, 0.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			atw.tween_property(actor, "scale", Vector3.ONE * (PET_SCALE * 1.16), 0.18)
+			atw.chain().set_parallel(true)
+			atw.tween_property(actor, "position", src, 0.26).set_trans(Tween.TRANS_BOUNCE)
+			atw.tween_property(actor, "scale", Vector3.ONE * PET_SCALE, 0.26)
+		_spawn_shockwave(src + Vector3(0.0, 0.22, 0.0), raw_col, 0.45, 2.25, 0.46, false)
+		_spawn_shockwave(src + Vector3(0.0, 1.05, 0.0), "fff4c2", 0.35, 1.85, 0.42, false)
+		for j in 12:
+			var a := j * TAU / 12.0
+			var st: Node3D = art.star(root, src + Vector3(cos(a) * 1.25, 0.25, sin(a) * 1.25), 0.18, fx_col)
 			var tw: Tween = st.create_tween()
 			tw.set_parallel(true)
-			tw.tween_property(st, "position:y", 2.35, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			tw.tween_property(st, "scale", Vector3.ONE * 0.02, 0.36).set_delay(0.1)
+			tw.tween_property(st, "position", src + Vector3(cos(a + 1.4) * 1.45, 2.45, sin(a + 1.4) * 1.45), 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(st, "scale", Vector3.ONE * 0.02, 0.45).set_delay(0.10)
 			tw.chain().tween_callback(st.queue_free)
-		return
+		return 0.48
 
-	# Elemental projectile stream + radial burst at target
-	for j in 12:
-		var a := j * TAU / 12.0
-		var spread := Vector3(0.0, sin(a) * 0.55, cos(a) * 0.45)
-		var orb: Node3D = art.orb(root, src + Vector3(0, 1.05, 0) + spread * 0.4, Vector3.ONE * 0.16, fx_col, 8)
-		var tw: Tween = orb.create_tween()
-		tw.tween_interval(j * 0.012)
-		tw.tween_property(orb, "position", dst + Vector3(0, 1.05, 0) + spread * 0.3, 0.18).set_trans(Tween.TRANS_QUAD)
-		tw.set_parallel(true)
-		tw.tween_property(orb, "position", dst + Vector3(0, 1.15, 0) + Vector3(cos(a), sin(a), 0.25) * 1.55, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(orb, "scale", Vector3.ONE * 0.01, 0.24)
-		tw.chain().tween_callback(orb.queue_free)
+	# Lunge release pose for projectile/ranged attackers (overridden for melee leap skills below)
+	var is_melee_dash := skill_id in ["starlight_kick", "pom_hop"] or (element == "flower" and heavy)
+	if is_instance_valid(actor) and not is_melee_dash:
+		var rtw: Tween = actor.create_tween()
+		rtw.set_parallel(true)
+		rtw.tween_property(actor, "position", src + Vector3(fwd_sign * 0.95, 0.28, 0.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		rtw.tween_property(actor, "scale", Vector3(PET_SCALE * 0.92, PET_SCALE * 1.15, PET_SCALE * 1.08), 0.16)
+		rtw.chain().set_parallel(true)
+		rtw.tween_property(actor, "position", src, 0.34).set_delay(0.12).set_trans(Tween.TRANS_QUAD)
+		rtw.tween_property(actor, "scale", Vector3.ONE * PET_SCALE, 0.34).set_delay(0.12)
+
+	# -------------------------------------------------------------------------
+	# B. GRASS SKILLS — Spinning Leaf Blades & Erupting Thorny Vine Cage
+	# -------------------------------------------------------------------------
+	if skill_id == "bramble_crush":
+		# 6 dark-emerald thorny vine spears erupt upward + 2 glowing emerald energy bind rings!
+		var vine_mat := _make_fx_mat("22a862", 0.96, 0.95)
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.03
+		cone.bottom_radius = 0.20
+		cone.height = 2.7
+		cone.radial_segments = 8
+		_spawn_shockwave(dst + Vector3(0, 0.18, 0), "5ef295", 0.35, 2.5, 0.55, false)
+		_spawn_shockwave(dst + Vector3(0, 1.15, 0), "a8ff8e", 1.85, 0.72, 0.48, false)
+		for j in 6:
+			var a := j * TAU / 6.0
+			var vm := MeshInstance3D.new()
+			vm.mesh = cone
+			vm.material_override = vine_mat
+			vm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			vm.position = dst + Vector3(cos(a) * 1.45, -1.1, sin(a) * 1.45)
+			vm.look_at_from_position(vm.position, dst + Vector3(0, 2.3, 0), Vector3.UP)
+			vm.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+			root.add_child(vm)
+			var tw: Tween = vm.create_tween()
+			tw.tween_interval(j * 0.038)
+			tw.tween_property(vm, "position", dst + Vector3(cos(a) * 0.62, 0.98, sin(a) * 0.62), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(vm, "scale", Vector3(0.02, 0.02, 0.02), 0.28).set_delay(0.30)
+			tw.chain().tween_callback(vm.queue_free)
+		for j in 10:
+			var a := j * TAU / 10.0
+			var st: Node3D = art.star(root, dst + Vector3(cos(a) * 1.35, 0.25, sin(a) * 1.35), 0.18, "!8dff9e" if j % 2 == 0 else "!ffe87a")
+			var stw: Tween = st.create_tween()
+			stw.set_parallel(true)
+			stw.tween_property(st, "position", dst + Vector3(cos(a + 1.8) * 0.85, 2.35, sin(a + 1.8) * 0.85), 0.54).set_trans(Tween.TRANS_QUAD)
+			stw.tween_property(st, "scale", Vector3.ONE * 0.02, 0.45).set_delay(0.12)
+			stw.chain().tween_callback(st.queue_free)
+		return 0.56
+
+	if element == "grass":
+		# Spinning glowing emerald leaf crescents slicing gracefully across the 9.2m runway!
+		var leaf_mesh := BoxMesh.new()
+		leaf_mesh.size = Vector3(0.68, 0.08, 0.28)
+		var lmat := _make_fx_mat("5ef295", 0.96, 1.5)
+		var count := 6 if skill_id == "sprout_lash" else 4
+		for j in count:
+			var lf := MeshInstance3D.new()
+			lf.mesh = leaf_mesh
+			lf.material_override = lmat
+			lf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var arc_z := (float(j) - float(count - 1) * 0.5) * 0.65
+			var arc_y := 0.85 + absf(arc_z) * 0.35
+			lf.position = src + Vector3(fwd_sign * 0.6, 0.95, arc_z * 0.25)
+			root.add_child(lf)
+			var mid_p := src.lerp(dst, 0.5) + Vector3(0.0, arc_y + 0.65, arc_z)
+			var tw: Tween = lf.create_tween()
+			tw.tween_interval(j * 0.055)
+			tw.set_parallel(true)
+			tw.tween_property(lf, "position", mid_p, 0.24).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(lf, "rotation:y", TAU * 2.5, 0.48)
+			tw.chain().tween_property(lf, "position", dst + Vector3(0.0, 0.92, 0.0), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(lf.queue_free)
+		return 0.54
+
+	# -------------------------------------------------------------------------
+	# C. FLOWER SKILLS — Leaping Starlight Kick & Swirling Sakura Petal Cyclone
+	# -------------------------------------------------------------------------
+	if is_melee_dash:
+		# Dramatic Lok-Kingdom acrobatic leap across the 9.2m arena with pink/gold star trail!
+		var mid_air := src.lerp(dst, 0.55) + Vector3(0.0, 3.15 if heavy else 2.15, 0.0)
+		var strike_pos := dst + Vector3(-fwd_sign * 1.15, 0.55, 0.0)
+		if is_instance_valid(actor):
+			var dtw: Tween = actor.create_tween()
+			dtw.tween_property(actor, "position", mid_air, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			dtw.tween_property(actor, "position", strike_pos, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			dtw.tween_interval(0.14)
+			dtw.tween_property(actor, "position", src + Vector3(0, 1.1, 0), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			dtw.tween_property(actor, "position", src, 0.18).set_trans(Tween.TRANS_QUAD)
+		for j in 10:
+			var t := float(j) / 9.0
+			var trail_p := src.lerp(mid_air, minf(1.0, t * 2.0)) if t < 0.5 else mid_air.lerp(strike_pos, (t - 0.5) * 2.0)
+			var st: Node3D = art.star(root, trail_p + Vector3(0, 0.4, 0), 0.22 if heavy else 0.16, "!ffe46b" if j % 2 == 0 else fx_col)
+			st.scale = Vector3.ONE * 0.01
+			var stw: Tween = st.create_tween()
+			stw.tween_interval(j * 0.048)
+			stw.tween_property(st, "scale", Vector3.ONE, 0.08)
+			stw.tween_property(st, "scale", Vector3.ONE * 0.01, 0.28)
+			stw.tween_callback(st.queue_free)
+		return 0.52
+
+	if element == "flower":
+		# Sweeping cherry-petal cyclone spiraling across the arena!
+		var pmesh := BoxMesh.new()
+		pmesh.size = Vector3(0.36, 0.06, 0.26)
+		var pmat_a := _make_fx_mat("ff8fb8", 0.94, 1.45)
+		var pmat_b := _make_fx_mat("ffe685", 0.94, 1.55)
+		for j in 14:
+			var pt := MeshInstance3D.new()
+			pt.mesh = pmesh
+			pt.material_override = pmat_a if j % 2 == 0 else pmat_b
+			pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var ang := j * TAU / 7.0
+			pt.position = src + Vector3(fwd_sign * 0.5, 0.65 + fmod(j * 0.22, 1.1), sin(ang) * 0.8)
+			root.add_child(pt)
+			var mid_p := src.lerp(dst, 0.52) + Vector3(0.0, 1.35 + cos(ang) * 0.95, sin(ang) * 1.45)
+			var tw: Tween = pt.create_tween()
+			tw.tween_interval(j * 0.028)
+			tw.set_parallel(true)
+			tw.tween_property(pt, "position", mid_p, 0.26).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(pt, "rotation", Vector3(TAU, TAU * 1.5, TAU), 0.56)
+			tw.chain().tween_property(pt, "position", dst + Vector3(0, 0.95, 0), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(pt.queue_free)
+		return 0.60
+
+	# -------------------------------------------------------------------------
+	# D. WATER SKILLS — Sweeping Tidal Wave Rings & Spiral Aqua-Orb Volley
+	# -------------------------------------------------------------------------
+	if skill_id == "abyss_tide" or (element == "water" and heavy):
+		# 3 giant vertical glowing hydro rings surfing across the 9.2m runway + hydro geyser at target!
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 0.72
+		ring_mesh.outer_radius = 0.95
+		ring_mesh.rings = 24
+		ring_mesh.ring_segments = 8
+		for j in 3:
+			var wmat := _make_fx_mat("4ce0ff" if j % 2 == 0 else "8ef7ff", 0.82, 1.75)
+			var wr := MeshInstance3D.new()
+			wr.mesh = ring_mesh
+			wr.material_override = wmat
+			wr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wr.position = src + Vector3(fwd_sign * 0.8, 1.05, 0.0)
+			wr.rotation.z = PI * 0.5
+			wr.scale = Vector3.ONE * (0.65 + j * 0.25)
+			root.add_child(wr)
+			var tw: Tween = wr.create_tween()
+			tw.tween_interval(j * 0.085)
+			tw.set_parallel(true)
+			tw.tween_property(wr, "position", dst + Vector3(0.0, 1.15, 0.0), 0.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(wr, "scale", Vector3.ONE * (1.85 + j * 0.35), 0.44)
+			tw.chain().tween_property(wmat, "albedo_color:a", 0.0, 0.14)
+			tw.tween_callback(wr.queue_free)
+		# Hydro geyser rising at target on arrival
+		var g_mesh := CylinderMesh.new()
+		g_mesh.top_radius = 0.95
+		g_mesh.bottom_radius = 1.25
+		g_mesh.height = 3.8
+		var gmat := _make_fx_mat("6aeaff", 0.76, 1.65)
+		var gey := MeshInstance3D.new()
+		gey.mesh = g_mesh
+		gey.material_override = gmat
+		gey.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gey.position = dst + Vector3(0, 0.1, 0)
+		gey.scale = Vector3(0.2, 0.01, 0.2)
+		root.add_child(gey)
+		var gtw: Tween = gey.create_tween()
+		gtw.tween_interval(0.50)
+		gtw.set_parallel(true)
+		gtw.tween_property(gey, "scale", Vector3(1.15, 1.0, 1.15), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		gtw.tween_property(gey, "position:y", 1.85, 0.16)
+		gtw.chain().set_parallel(true)
+		gtw.tween_property(gmat, "albedo_color:a", 0.0, 0.28)
+		gtw.tween_property(gey, "scale:x", 1.65, 0.28)
+		gtw.tween_property(gey, "scale:z", 1.65, 0.28)
+		gtw.chain().tween_callback(gey.queue_free)
+		return 0.62
+
+	if element == "water":
+		# Twin-helix aqua sphere stream flying smoothly across the 9.2m runway!
+		for j in 10:
+			var sign_s := 1.0 if j % 2 == 0 else -1.0
+			var orb: Node3D = art.orb(root, src + Vector3(fwd_sign * 0.6, 0.95, 0.0), Vector3.ONE * (0.24 if j % 3 == 0 else 0.17), "!7de8ff" if j % 2 == 0 else "!d0fbff", 10)
+			var mid_p := src.lerp(dst, 0.5) + Vector3(0.0, 1.35 + sign_s * 0.55, sign_s * 0.75)
+			var tw: Tween = orb.create_tween()
+			tw.tween_interval(j * 0.036)
+			tw.tween_property(orb, "position", mid_p, 0.24).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(orb, "position", dst + Vector3(0.0, 0.95, 0.0), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(orb.queue_free)
+		return 0.56
+
+	# -------------------------------------------------------------------------
+	# E. FIRE SKILLS — Sky-Summoned Star Meteor & Blazing Flame Feather Volley
+	# -------------------------------------------------------------------------
+	if skill_id == "star_meteor" or (element == "fire" and heavy):
+		# Giant glowing meteor summoned clearly inside the upper sky vista, plummeting diagonally onto target!
+		var sky_origin := dst + Vector3(-fwd_sign * 4.8, 5.2, -0.4)
+		_spawn_shockwave(sky_origin, "ff9e42", 0.35, 2.45, 0.48, false)
+		var met_holder := Node3D.new()
+		met_holder.position = sky_origin
+		root.add_child(met_holder)
+		var core_m := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.85
+		sp.height = 1.70
+		sp.radial_segments = 16
+		sp.rings = 10
+		core_m.mesh = sp
+		core_m.material_override = _make_fx_mat("ff6a24", 0.98, 2.5)
+		core_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		met_holder.add_child(core_m)
+		var halo_m := MeshInstance3D.new()
+		var sp2 := SphereMesh.new()
+		sp2.radius = 1.18
+		sp2.height = 2.36
+		halo_m.mesh = sp2
+		halo_m.material_override = _make_fx_mat("ffd866", 0.48, 2.2)
+		halo_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		met_holder.add_child(halo_m)
+		met_holder.scale = Vector3.ONE * 0.15
+		var mtw: Tween = met_holder.create_tween()
+		mtw.tween_property(met_holder, "scale", Vector3.ONE * 1.08, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		mtw.tween_property(met_holder, "position", dst + Vector3(0.0, 0.85, 0.0), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		mtw.tween_callback(met_holder.queue_free)
+		# Blazing comet trail stars behind meteor
+		for j in 12:
+			var t := float(j) / 11.0
+			var tp := sky_origin.lerp(dst + Vector3(0, 0.9, 0), t) + Vector3(0, sin(j * 1.9) * 0.22, cos(j * 2.1) * 0.22)
+			var st: Node3D = art.star(root, tp, 0.26, "!ff9e38" if j % 2 == 0 else "!ffe87a")
+			st.scale = Vector3.ONE * 0.01
+			var stw: Tween = st.create_tween()
+			stw.tween_interval(0.20 + t * 0.40)
+			stw.tween_property(st, "scale", Vector3.ONE, 0.06)
+			stw.tween_property(st, "scale", Vector3.ONE * 0.01, 0.30)
+			stw.tween_callback(st.queue_free)
+		return 0.68
+
+	# Default Fire: Staggered blazing flame-bolt barrage streaking across the 9.2m runway!
+	var dart_mesh := CylinderMesh.new()
+	dart_mesh.top_radius = 0.03
+	dart_mesh.bottom_radius = 0.16
+	dart_mesh.height = 0.92
+	dart_mesh.radial_segments = 8
+	var dmat := _make_fx_mat("ff7836", 0.96, 2.0)
+	for j in 7:
+		var dt_m := MeshInstance3D.new()
+		dt_m.mesh = dart_mesh
+		dt_m.material_override = dmat
+		dt_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var off_y := 0.75 + fmod(j * 0.37, 1.15)
+		var off_z := (float(j % 3) - 1.0) * 0.55
+		dt_m.position = src + Vector3(fwd_sign * 0.55, off_y, off_z)
+		dt_m.rotation.z = -fwd_sign * PI * 0.5
+		root.add_child(dt_m)
+		var tw: Tween = dt_m.create_tween()
+		tw.tween_interval(j * 0.048)
+		tw.tween_property(dt_m, "position", dst + Vector3(0.0, 0.95, 0.0), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(dt_m.queue_free)
+	return 0.54
+
+
+## Step 3 of an action beat: Crisp Impact Feedback (Hit-Stop, Hit-Flash, Knockback, Shockwave, Shake)
+func play_hit_impact(art, target_side: String, element: String, hp_dmg: int, broke_shield: bool, blocked: bool, mult: float, heavy: bool) -> void:
+	if not is_instance_valid(root):
+		return
+	var target := _side_node(target_side)
+	var mat := _side_mat(target_side)
+	var home := _side_home(target_side)
+	var push_dir := -1.0 if target_side == "player" else 1.0
+	var fx_col: String = Data.get_type_info(element)["fx"]
+	var raw_col: String = Data.get_type_info(element)["color"]
+	var super_eff := mult > 1.05
+	var big_hit := heavy or broke_shield or super_eff or hp_dmg >= 24
+
+	# 1. Hit-Stop freeze frame (65ms normal, 95ms heavy/crit/break!)
+	hitstop_timer = 0.095 if big_hit else 0.062
+
+	# 2. Graded Camera Punch & Screen Shake
+	var shake_pow := 0.52 if big_hit else (0.20 if blocked else 0.34)
+	pulse_camera(Vector3(push_dir * (1.25 if big_hit else 0.7), 0.15, 0.0), -1.55 if big_hit else -0.8, shake_pow)
+
+	# 3. Anime Hit-Flash on target's cloned toon material!
+	if mat:
+		var flash_col := Color("8ef8ff") if blocked else (Color("ffdfb0") if super_eff else Color("ffffff"))
+		mat.set_shader_parameter("hit_color", flash_col)
+		var ftw: Tween = root.create_tween()
+		ftw.tween_method(func(v: float):
+			if is_instance_valid(mat):
+				mat.set_shader_parameter("hit_flash", v)
+		, 1.0, 0.0, 0.28 if big_hit else 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	# 4. Elastic Knockback + Squash-Stretch + Recoil Tilt!
+	if is_instance_valid(target):
+		var kb := 0.32 if blocked else (1.32 if big_hit else 0.82)
+		var tilt := 0.12 if blocked else (0.34 if big_hit else 0.22)
+		var ktw: Tween = target.create_tween()
+		ktw.set_parallel(true)
+		ktw.tween_property(target, "position", home + Vector3(push_dir * kb, 0.24 if big_hit else 0.10, 0.0), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ktw.tween_property(target, "scale", Vector3(PET_SCALE * 1.24, PET_SCALE * 0.76, PET_SCALE * 1.20), 0.10)
+		ktw.tween_property(target, "rotation:z", -push_dir * tilt, 0.10)
+		ktw.chain().tween_interval(0.08)
+		ktw.chain().set_parallel(true)
+		ktw.tween_property(target, "position", home, 0.28).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		ktw.tween_property(target, "scale", Vector3.ONE * PET_SCALE, 0.28).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		ktw.tween_property(target, "rotation:z", 0.0, 0.26).set_trans(Tween.TRANS_QUAD)
+
+	# 5. Expanding 3D Impact Shockwave + Radial Elemental Shards
+	var hit_pt := home + Vector3(0.0, 0.95, 0.0)
+	_spawn_shockwave(hit_pt, "ffdf66" if (broke_shield or super_eff) else raw_col, 0.25, 2.65 if big_hit else 1.85, 0.34, true)
+	if big_hit:
+		_spawn_shockwave(home + Vector3(0.0, 0.18, 0.0), raw_col, 0.35, 2.85, 0.42, false)
+
+	var shard_cnt := 16 if big_hit else 10
+	for j in shard_cnt:
+		var a := j * TAU / float(shard_cnt)
+		var sc_col := "!8ef8ff" if broke_shield else ("!ffe46b" if (super_eff and j % 2 == 0) else fx_col)
+		var sp_node: Node3D = art.star(root, hit_pt, 0.22 if big_hit else 0.16, sc_col)
+		var spread := Vector3(cos(a) * (2.2 if big_hit else 1.55), sin(a) * 1.35 + 0.45, sin(a * 1.7) * 1.15)
+		var stw: Tween = sp_node.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(sp_node, "position", hit_pt + spread, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_property(sp_node, "scale", Vector3.ONE * 0.02, 0.34).set_delay(0.06)
+		stw.chain().tween_callback(sp_node.queue_free)
 
 
 func play_phase2_nova(art) -> void:
 	if not is_instance_valid(root):
 		return
-	pulse_camera(Vector3(1.2, 0.4, 0.0), -1.6, 0.45)
-	for j in 16:
-		var a := j * TAU / 16.0
-		var st: Node3D = art.star(root, RIVAL_LOCAL + Vector3(0, 1.0, 0), 0.24, "!ff9c42" if j % 2 == 0 else "!ffe878")
+	rival_awakened = true
+	pulse_camera(Vector3(2.2, 0.35, 0.0), -2.6, 0.55)
+	if mat_rival:
+		mat_rival.set_shader_parameter("aura_color", Color("ff6e26"))
+		mat_rival.set_shader_parameter("aura_glow", 0.72)
+	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 0.28, 0), "ff8833", 0.4, 3.8, 0.55, false)
+	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 1.10, 0), "ffe46b", 0.3, 3.2, 0.48, true)
+	for j in 18:
+		var a := j * TAU / 18.0
+		var st: Node3D = art.star(root, RIVAL_LOCAL + Vector3(0, 1.0, 0), 0.26, "!ff9c42" if j % 2 == 0 else "!ffe878")
 		var tw: Tween = st.create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(st, "position", RIVAL_LOCAL + Vector3(cos(a) * 2.8, 0.8 + absf(sin(a * 2.0)) * 1.9, sin(a) * 2.8), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(st, "scale", Vector3.ONE * 0.02, 0.42).set_delay(0.12)
+		tw.tween_property(st, "position", RIVAL_LOCAL + Vector3(cos(a) * 3.4, 0.9 + absf(sin(a * 2.0)) * 2.3, sin(a) * 3.4), 0.54).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(st, "scale", Vector3.ONE * 0.02, 0.48).set_delay(0.14)
 		tw.chain().tween_callback(st.queue_free)
 
 
 func update(camera: Camera3D, elapsed: float, dt: float) -> void:
 	if not is_instance_valid(root):
 		return
+	if hitstop_timer > 0.0:
+		hitstop_timer = maxf(0.0, hitstop_timer - dt)
+		# Keep camera shake alive during hit-stop for visceral crunch!
+		var s_hs := shake_trauma * shake_trauma * 0.48
+		var hs_off := Vector3(sin(elapsed * 73.0) * s_hs, cos(elapsed * 81.0) * s_hs * 0.75, 0.0)
+		var base_cam_hs := ARENA_POS + Vector3(0.0, 4.35, 14.8 + cam_zoom_bias) + hs_off
+		var base_look_hs := ARENA_POS + Vector3(0.0, 1.75, -0.6) + cam_focus_bias + hs_off * 0.5
+		camera.fov = 44.0
+		camera.position = base_cam_hs
+		camera.look_at(base_look_hs)
+		return
+
 	cam_time += dt
-	entry_progress = minf(1.0, entry_progress + dt * 2.4)
+	entry_progress = minf(1.0, entry_progress + dt * 2.0)
 	var ease_in := 1.0 - pow(1.0 - entry_progress, 3.0)
 
-	# Decay camera offsets & screen shake smoothly
-	cam_focus_bias = cam_focus_bias.lerp(Vector3.ZERO, minf(1.0, dt * 5.0))
-	cam_zoom_bias = lerpf(cam_zoom_bias, 0.0, minf(1.0, dt * 5.0))
-	shake_trauma = maxf(0.0, shake_trauma - dt * 1.9)
+	# Smoothly decay dynamic camera focus, zoom & shake
+	cam_focus_bias = cam_focus_bias.lerp(Vector3.ZERO, minf(1.0, dt * 3.6))
+	cam_zoom_bias = lerpf(cam_zoom_bias, 0.0, minf(1.0, dt * 3.6))
+	shake_trauma = maxf(0.0, shake_trauma - dt * 1.85)
 	var shake_off := Vector3.ZERO
 	if shake_trauma > 0.001:
-		var s := shake_trauma * shake_trauma * 0.36
-		shake_off = Vector3(sin(elapsed * 57.0) * s, cos(elapsed * 63.0) * s * 0.7, 0.0)
+		var s := shake_trauma * shake_trauma * 0.44
+		shake_off = Vector3(sin(elapsed * 61.0) * s, cos(elapsed * 67.0) * s * 0.72, 0.0)
 
-	var breathe := Vector3(sin(cam_time * 0.65) * 0.38, cos(cam_time * 0.52) * 0.12, 0.0)
-	var start_off := Vector3(0.0, 3.2, 4.5) * (1.0 - ease_in)
-	var base_cam := ARENA_POS + Vector3(0.0, 3.25, 9.4 + cam_zoom_bias) + breathe + start_off + shake_off
-	var base_look := ARENA_POS + Vector3(0.0, 1.38, -0.5) + cam_focus_bias + shake_off * 0.5
-	camera.fov = 45.0
+	# Wide symmetrical Lok-Kingdom camera framing both pets (~18-22% height) & Starlight Castle dead-center!
+	var breathe := Vector3(sin(cam_time * 0.55) * 0.32, cos(cam_time * 0.46) * 0.10, 0.0)
+	var start_off := Vector3(0.0, 3.4, 5.2) * (1.0 - ease_in)
+	var base_cam := ARENA_POS + Vector3(0.0, 4.35, 14.8 + cam_zoom_bias) + breathe + start_off + shake_off
+	var base_look := ARENA_POS + Vector3(0.0, 1.75, -0.6) + cam_focus_bias + shake_off * 0.5
+	camera.fov = 44.0
 	camera.position = base_cam
 	camera.look_at(base_look)
 
-	# Animate arena motes, shield rings & sideline hero idle breath
+	# Rotate elemental ground magic circles, animate motes, shield domes & sideline hero
+	if is_instance_valid(ring_p):
+		ring_p.rotation.y = elapsed * 0.65
+	if is_instance_valid(ring_e):
+		ring_e.rotation.y = -elapsed * 0.65
 	for m in floating_motes:
 		var node: Node3D = m[0]
 		if is_instance_valid(node):
 			var bp: Vector3 = m[1]
 			var ph: float = m[2]
-			node.position = bp + Vector3(0.0, sin(elapsed * 1.7 + ph) * 0.35, 0.0)
-			node.rotation.y = elapsed * 1.4 + ph
+			node.position = bp + Vector3(0.0, sin(elapsed * 1.5 + ph) * 0.35, 0.0)
+			node.rotation.y = elapsed * 1.3 + ph
 	for sh in [shield_p, shield_e]:
 		if is_instance_valid(sh) and sh.visible:
 			sh.rotation.y = elapsed * 1.2
@@ -287,8 +789,13 @@ func close() -> void:
 	fighter = null
 	rival = null
 	sideline_hero = null
+	mat_fighter = null
+	mat_rival = null
+	ring_p = null
+	ring_e = null
 	shield_p = null
 	shield_e = null
 	pillar_beams.clear()
 	night_lights.clear()
 	floating_motes.clear()
+	rival_awakened = false

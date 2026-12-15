@@ -25,8 +25,12 @@ var hp_me: Label
 var hp_them: Label
 var bar_me: Panel
 var bar_them: Panel
+var ghost_me: Panel
+var ghost_them: Panel
 var shield_me: Panel
 var shield_them: Panel
+var banner_panel: Panel
+var banner_lbl: Label
 var shield_lbl_me: Label
 var shield_lbl_them: Label
 var status_box_me: Control
@@ -320,19 +324,25 @@ func duel():
 		label(tp,ti["label"],0,0,40,24,13,INK,true)
 		var value=label(p,"",250,8,132,34,18,"fff1cb",true,2)
 		panel(p,92,48,290,14,"0f263d",7)
+		var ghost=panel(p,92,48,290,14,"fff8de",7)
 		var bar=panel(p,92,48,290,14,"54dda9" if i==0 else "ff9060",7)
 		var sh_bar=panel(p,92,48,0,14,"8cefff",7)
 		var sh_lbl=label(p,"",294,65,88,22,13,"9cf4ff",true,2)
 		label(p,"攻%d  防%d  速%d"%[u["atk"],u["def"],u["spd"]],92,65,196,22,13,"b9d9e6",false,0)
 		var st_box=rect(Control.new(),p,92,90,292,24)
 		if i==0:
-			hp_me=value; bar_me=bar; shield_me=sh_bar; shield_lbl_me=sh_lbl; status_box_me=st_box
+			hp_me=value; ghost_me=ghost; bar_me=bar; shield_me=sh_bar; shield_lbl_me=sh_lbl; status_box_me=st_box
 		else:
-			hp_them=value; bar_them=bar; shield_them=sh_bar; shield_lbl_them=sh_lbl; status_box_them=st_box
+			hp_them=value; ghost_them=ghost; bar_them=bar; shield_them=sh_bar; shield_lbl_them=sh_lbl; status_box_them=st_box
 
 	intent_panel=panel(battle,446,20,388,88,"fff7dd",22,"ffffff",2,5)
 	intent=label(intent_panel,"",14,6,360,36,18,INK,true)
 	intent_sub=label(intent_panel,"",14,44,360,34,14,"586f78",true)
+
+	# Center-top stylized Move / Awakening Banner (pops during skill casts!)
+	banner_panel=panel(battle,425,120,430,48,"133651f2",20,"ffdc73",2,8)
+	banner_lbl=label(banner_panel,"",12,0,406,48,20,"fff9e4",true)
+	banner_panel.hide()
 
 	# Bottom 4-Skill Tactical Command Dock
 	panel(battle,88,524,1110,176,"133651f2",26,"ffffff72",2,7)
@@ -363,20 +373,70 @@ func _draw_status_chips(box:Control, statuses:Dictionary):
 		x+=72
 		if x>220: break
 
-func duel_update(msg):
+func show_move_banner(text:String, border_hex:String="ffdc73", hold:float=0.85):
+	if not is_instance_valid(banner_panel): return
+	banner_panel.add_theme_stylebox_override("panel",style("133651f5",20,border_hex,3,8))
+	banner_lbl.text=text
+	banner_panel.show()
+	banner_panel.modulate.a=0.0
+	banner_panel.position.y=106
+	var tw=banner_panel.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(banner_panel,"modulate:a",1.0,0.14)
+	tw.tween_property(banner_panel,"position:y",120.0,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(hold)
+	tw.chain().tween_property(banner_panel,"modulate:a",0.0,0.22)
+	tw.tween_callback(banner_panel.hide)
+
+func set_controls_locked(locked:bool):
+	var eng=game.battle_engine
+	for idx in skill_btns.size():
+		if is_instance_valid(skill_btns[idx]):
+			skill_btns[idx].disabled=true if locked else (not eng.can_cast(idx))
+
+func _animate_bar_pair(bar:Panel, ghost:Panel, target_w:float, animate:bool):
+	if not is_instance_valid(bar) or not is_instance_valid(ghost): return
+	if not animate:
+		bar.size.x=target_w
+		ghost.size.x=target_w
+		return
+	var tw=bar.create_tween()
+	tw.tween_property(bar,"size:x",target_w,0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var gtw=ghost.create_tween()
+	if target_w<ghost.size.x:
+		gtw.tween_interval(0.18)
+		gtw.tween_property(ghost,"size:x",target_w,0.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		gtw.tween_property(ghost,"size:x",target_w,0.16)
+
+func apply_snapshot(snap:Dictionary, animate:bool=true):
+	if not is_instance_valid(hp_me): return
+	var pw=290.0*float(snap["p_hp"])/maxf(1.0,float(snap["p_max"]))
+	var ew=290.0*float(snap["e_hp"])/maxf(1.0,float(snap["e_max"]))
+	hp_me.text="%d / %d"%[snap["p_hp"],snap["p_max"]]
+	hp_them.text="%d / %d"%[snap["e_hp"],snap["e_max"]]
+	_animate_bar_pair(bar_me,ghost_me,pw,animate)
+	_animate_bar_pair(bar_them,ghost_them,ew,animate)
+	var psw=minf(290.0,290.0*float(snap["p_shield"])/maxf(1.0,float(snap["p_max"])))
+	var esw=minf(290.0,290.0*float(snap["e_shield"])/maxf(1.0,float(snap["e_max"])))
+	if animate:
+		shield_me.create_tween().tween_property(shield_me,"size:x",psw,0.20)
+		shield_them.create_tween().tween_property(shield_them,"size:x",esw,0.20)
+	else:
+		shield_me.size.x=psw
+		shield_them.size.x=esw
+	shield_lbl_me.text="护盾 %d"%snap["p_shield"] if int(snap["p_shield"])>0 else ""
+	shield_lbl_them.text="护盾 %d"%snap["e_shield"] if int(snap["e_shield"])>0 else ""
+	_draw_status_chips(status_box_me,snap["p_statuses"])
+	_draw_status_chips(status_box_them,snap["e_statuses"])
+	energy_lbl.text="星能 %d / %d"%[int(snap["energy"]),BattleDataRef.MAX_ENERGY]
+	for j in energy.size(): energy[j].visible=j<int(snap["energy"])
+
+func duel_update(msg, animate_bars:bool=false):
 	var eng=game.battle_engine
 	var pu=eng.player
 	var eu=eng.enemy
-	hp_me.text="%d / %d"%[pu["hp"],pu["max_hp"]]
-	hp_them.text="%d / %d"%[eu["hp"],eu["max_hp"]]
-	bar_me.size.x=290.0*float(pu["hp"])/maxf(1.0,float(pu["max_hp"]))
-	bar_them.size.x=290.0*float(eu["hp"])/maxf(1.0,float(eu["max_hp"]))
-	shield_me.size.x=minf(290.0,290.0*float(pu["shield"])/maxf(1.0,float(pu["max_hp"])))
-	shield_them.size.x=minf(290.0,290.0*float(eu["shield"])/maxf(1.0,float(eu["max_hp"])))
-	shield_lbl_me.text="护盾 %d"%pu["shield"] if pu["shield"]>0 else ""
-	shield_lbl_them.text="护盾 %d"%eu["shield"] if eu["shield"]>0 else ""
-	_draw_status_chips(status_box_me,pu["statuses"])
-	_draw_status_chips(status_box_them,eu["statuses"])
+	apply_snapshot(eng._snapshot(),animate_bars)
 
 	if eu["hp"]<=0:
 		intent.text="挑战成功！"
@@ -462,17 +522,21 @@ func journal(items):
 	finish.disabled=items.size()!=3
 
 
-func popup_number(side,word,tone,delay,y_off=0.0):
-	var label_node=label(battle,word,755 if side else 228,236+y_off,280,58,34 if word.length()>5 else 42,tone,true)
-	label_node.add_theme_color_override("font_outline_color",Color("19263c"))
-	label_node.add_theme_constant_override("outline_size",8)
+func popup_number(side,word,tone,delay,y_off=0.0,big=false):
+	var fsize=46 if big else (32 if word.length()>5 else 40)
+	var label_node=label(battle,word,760 if side else 230,224+y_off,300,64,fsize,tone,true)
+	label_node.pivot_offset=Vector2(150,32)
+	label_node.add_theme_color_override("font_outline_color",Color("152036"))
+	label_node.add_theme_constant_override("outline_size",10 if big else 8)
 	label_node.modulate.a=0
+	label_node.scale=Vector2.ONE*(1.55 if big else 1.25)
 	var tw=label_node.create_tween()
 	tw.tween_interval(delay)
-	tw.tween_property(label_node,"modulate:a",1.0,0.05)
 	tw.set_parallel(true)
-	tw.tween_property(label_node,"position:y",128+y_off,0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(label_node,"modulate:a",0.0,0.22).set_delay(0.36)
+	tw.tween_property(label_node,"modulate:a",1.0,0.06)
+	tw.tween_property(label_node,"scale",Vector2.ONE,0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label_node,"position:y",122+y_off,0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label_node,"modulate:a",0.0,0.26).set_delay(0.48)
 	tw.chain().tween_callback(label_node.queue_free)
 
 

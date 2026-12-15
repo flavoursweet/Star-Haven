@@ -119,13 +119,30 @@ func estimate_damage(attacker: Dictionary, defender: Dictionary, skill: Dictiona
 	return {"dmg": maxi(1, roundi(raw + flat)), "mult": mult}
 
 
+func _snapshot() -> Dictionary:
+	return {
+		"p_hp": int(player["hp"]),
+		"p_max": int(player["max_hp"]),
+		"p_shield": int(player["shield"]),
+		"p_statuses": player["statuses"].duplicate(true),
+		"e_hp": int(enemy["hp"]),
+		"e_max": int(enemy["max_hp"]),
+		"e_shield": int(enemy["shield"]),
+		"e_statuses": enemy["statuses"].duplicate(true),
+		"energy": energy,
+		"phase2_done": bool(enemy.get("phase2_done", false)),
+	}
+
+
 func execute_turn(skill_idx: int) -> Dictionary:
 	if not can_cast(skill_idx):
-		return {"ok": false, "events": [], "summary": ""}
+		return {"ok": false, "events": [], "beats": [], "summary": ""}
 
 	var p_skill: Dictionary = player["skills"][skill_idx]
 	var e_move: Dictionary = get_enemy_intent()
 	var events: Array[Dictionary] = []
+	var beats: Array[Dictionary] = []
+	var pre_snap := _snapshot()
 
 	# Reset per-turn thorns
 	player["thorns"] = 0
@@ -133,6 +150,7 @@ func execute_turn(skill_idx: int) -> Dictionary:
 
 	# Spend / gain energy for player's chosen skill
 	energy = clampi(energy - int(p_skill.get("cost", 0)) + int(p_skill.get("gain", 0)), 0, Data.MAX_ENERGY)
+	pre_snap["energy"] = energy
 
 	# Decide turn order: higher priority acts first (Guard/Shield always priority +1), then higher SPD
 	var p_prio := int(p_skill.get("priority", 0))
@@ -140,22 +158,33 @@ func execute_turn(skill_idx: int) -> Dictionary:
 	var player_first := (p_prio > e_prio) or (p_prio == e_prio and int(player["spd"]) >= int(enemy["spd"]))
 
 	if player_first:
-		_apply_action(player, enemy, p_skill, events)
-		_check_phase2(events)
+		_run_action_beat(player, enemy, p_skill, events, beats)
+		_check_phase2(events, beats)
 		if enemy["hp"] > 0 and player["hp"] > 0:
-			_apply_action(enemy, player, e_move, events)
+			_run_action_beat(enemy, player, e_move, events, beats)
 	else:
-		_apply_action(enemy, player, e_move, events)
+		_run_action_beat(enemy, player, e_move, events, beats)
 		if player["hp"] > 0 and enemy["hp"] > 0:
-			_apply_action(player, enemy, p_skill, events)
-			_check_phase2(events)
+			_run_action_beat(player, enemy, p_skill, events, beats)
+			_check_phase2(events, beats)
 
 	# End-of-turn DoTs, passives & status duration decay (only if fight still ongoing)
+	var eot_start := events.size()
 	if player["hp"] > 0 and enemy["hp"] > 0:
 		_end_of_turn(player, events)
 	if player["hp"] > 0 and enemy["hp"] > 0:
 		_end_of_turn(enemy, events)
-		_check_phase2(events)
+	if events.size() > eot_start:
+		var eot_evs: Array[Dictionary] = []
+		for i in range(eot_start, events.size()):
+			eot_evs.append(events[i])
+		beats.append({
+			"beat_type": "eot",
+			"events": eot_evs,
+			"snap": _snapshot(),
+		})
+	if player["hp"] > 0 and enemy["hp"] > 0:
+		_check_phase2(events, beats)
 
 	turn += 1
 	if enemy["hp"] <= 0 or player["hp"] <= 0:
@@ -163,7 +192,32 @@ func execute_turn(skill_idx: int) -> Dictionary:
 		won = enemy["hp"] <= 0
 
 	var summary := _build_summary(p_skill, e_move, events)
-	return {"ok": true, "events": events, "summary": summary}
+	return {"ok": true, "events": events, "beats": beats, "pre_snap": pre_snap, "summary": summary}
+
+
+func _run_action_beat(actor: Dictionary, target: Dictionary, skill: Dictionary, events: Array[Dictionary], beats: Array[Dictionary]) -> void:
+	var start_idx := events.size()
+	_apply_action(actor, target, skill, events)
+	var step_evs: Array[Dictionary] = []
+	var hit_ev: Dictionary = {}
+	for i in range(start_idx, events.size()):
+		var ev: Dictionary = events[i]
+		step_evs.append(ev)
+		if ev["type"] == "hit":
+			hit_ev = ev
+	beats.append({
+		"beat_type": "action",
+		"side": actor["side"],
+		"actor_name": actor["name"],
+		"skill_id": str(skill.get("id", "")),
+		"skill_name": str(skill["name"]),
+		"element": str(skill.get("type", actor["type"])),
+		"kind": str(skill.get("kind", "attack")),
+		"heavy": bool(skill.get("heavy", false) or int(skill.get("cost", 0)) >= 3),
+		"hit": hit_ev,
+		"events": step_evs,
+		"snap": _snapshot(),
+	})
 
 
 func _apply_action(actor: Dictionary, target: Dictionary, skill: Dictionary, events: Array[Dictionary]) -> void:
@@ -278,7 +332,7 @@ func _heal(unit: Dictionary, amount: int, events: Array[Dictionary], custom_labe
 		})
 
 
-func _check_phase2(events: Array[Dictionary]) -> void:
+func _check_phase2(events: Array[Dictionary], beats: Array[Dictionary] = []) -> void:
 	var thresh := float(enemy.get("phase2_hp", 0.0))
 	if thresh <= 0.0 or enemy.get("phase2_done", false) or int(enemy["hp"]) <= 0:
 		return
@@ -287,10 +341,18 @@ func _check_phase2(events: Array[Dictionary]) -> void:
 		_cleanse_debuffs(enemy, 4)
 		enemy["shield"] = mini(45, int(enemy["shield"]) + 18)
 		enemy["statuses"]["atk_up"] = 3
-		events.append({
+		var ev := {
 			"type": "phase2",
 			"side": "enemy",
 			"name": enemy.get("phase2_name", "觉醒"),
+		}
+		events.append(ev)
+		beats.append({
+			"beat_type": "phase2",
+			"side": "enemy",
+			"name": ev["name"],
+			"events": [ev],
+			"snap": _snapshot(),
 		})
 
 

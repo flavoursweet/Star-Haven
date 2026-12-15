@@ -304,6 +304,7 @@ func detail_level(level,light):
 		mat.set_shader_parameter("detail",float(level>0))
 		mat.set_shader_parameter("dusk",light)
 	for mat in [flow_mat,water_mat]: mat.set_shader_parameter("dusk",light)
+	if pet_toon_mat: pet_toon_mat.set_shader_parameter("dusk",light)
 	if wisps: wisps.multimesh.visible_instance_count=[32,78,125][level]
 	for batch in trimmings:
 		batch.visibility_range_end=[31.,52.,78.][level]
@@ -583,6 +584,7 @@ func batch_costume(actor,key,human):
 		if obj is MeshInstance3D and obj.material_override and obj.material_override.shading_mode==BaseMaterial3D.SHADING_MODE_PER_PIXEL:
 			if human or (absf(obj.position.y-.021)>.001 and absf(obj.position.y-.052)>.001):
 				parts.append(obj)
+	if parts.is_empty(): return
 	if not combined.has(key):
 		var target=SurfaceTool.new()
 		target.begin(Mesh.PRIMITIVE_TRIANGLES)

@@ -3,6 +3,7 @@ extends "res://art.gd"
 const GROUND=preload("res://meadow.gdshader")
 const WATER=preload("res://pool.gdshader")
 const WIND=preload("res://grass.gdshader")
+const PET_SHADER=preload("res://shaders/pet_toon.gdshader")
 const POOL=Vector3(-4.5,0,4.83)
 const MILL=Vector3(-4.85,0,-5.4)
 const INN=Vector3(4.62,0,-6.1)
@@ -17,6 +18,9 @@ var bells=[]
 var water_root
 var pennants=[]
 var faces=[]
+var pet_scenes={}
+var pet_rigs=[]
+var pet_toon_mat:ShaderMaterial
 var npc
 var glow_paint:StandardMaterial3D
 
@@ -373,6 +377,7 @@ func setup_bells(parent):
 func animate(time,dt):
 	super.animate(time,dt)
 	blink(time)
+	animate_pets(time)
 	for i in fluffs.size():
 		var f=fmod(time*0.242+0.2*i,1.0)
 		fluffs[i].position=Vector3(-1.127+f*f*1.044,4.524+f*2.55,-0.58)
@@ -425,7 +430,39 @@ func explorer(parent):
 	rod(b,Vector3(-0.298,0.786,0.135),Vector3(0.287,0.484,0.253),0.035,"744533")
 	return hero
 
+func get_pet_mat()->ShaderMaterial:
+	if not pet_toon_mat:
+		pet_toon_mat=ShaderMaterial.new()
+		pet_toon_mat.shader=PET_SHADER
+	return pet_toon_mat
+
 func pet(parent,kind):
+	var p_path="res://assets/models/pets/pet_%d.glb"%kind
+	if ResourceLoader.exists(p_path):
+		if not pet_scenes.has(kind):
+			pet_scenes[kind]=load(p_path)
+		var obj=joint(parent)
+		shadow(obj,0.52)
+		var b=joint(obj,Y*0.58)
+		var model=pet_scenes[kind].instantiate()
+		model.name="PetModel"
+		b.add_child(model)
+		var mat=get_pet_mat()
+		var rig={}
+		var eyes=[]
+		for node in model.find_children("*","Node3D",true,false):
+			if node is MeshInstance3D:
+				node.material_override=mat
+			var nm:String=node.name
+			if nm in ["Torso","Head","EarL","EarR","WingL","WingR","FinL","FinR","ArmL","ArmR","FootL","FootR","Tail","SproutTop","Bubbles","EyeL","EyeR"]:
+				rig[nm]=[node,node.position,node.rotation,node.scale]
+				if nm in ["EyeL","EyeR"]:
+					eyes.append([node,node.scale])
+		faces.append([weakref(obj),eyes])
+		pet_rigs.append([weakref(obj),kind,rig])
+		obj.set_meta("pet_kind",kind)
+		obj.set_meta("pet_rig",rig)
+		return obj
 	var obj=super.pet(parent,kind)
 	var b=obj.get_child(1)
 	var eyes=[]
@@ -467,6 +504,62 @@ func pet(parent,kind):
 				orb(b,Vector3(s*0.402,0.29,0.156),Vector3(0.079,0.243,0.103),"ef7128").rotation.z=-s*0.644
 			star(b,Vector3(0,0.309,0.449),0.111,"fff6ae")
 	return obj
+
+func animate_pets(time:float):
+	for i in range(pet_rigs.size()-1,-1,-1):
+		var entry=pet_rigs[i]
+		var ref_obj=entry[0].get_ref()
+		if not ref_obj:
+			pet_rigs.remove_at(i)
+			continue
+		var kind:int=entry[1]
+		var rig:Dictionary=entry[2]
+		var ph:float=time+float(i)*1.17
+		match kind:
+			0:
+				if rig.has("SproutTop"):
+					var p=rig["SproutTop"]
+					p[0].rotation.z=p[2].z+sin(ph*3.1)*0.11
+					p[0].rotation.x=p[2].x+cos(ph*2.4)*0.07
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*3.8)*0.22
+				for side in [["ArmL",-1.0],["ArmR",1.0]]:
+					if rig.has(side[0]):
+						var a=rig[side[0]]
+						a[0].rotation.z=a[2].z+side[1]*sin(ph*2.8)*0.14
+			1:
+				for side in [["EarL",-1.0],["EarR",1.0]]:
+					if rig.has(side[0]):
+						var e=rig[side[0]]
+						e[0].rotation.z=e[2].z+side[1]*(0.06+sin(ph*3.4+side[1]*0.6)*0.11)
+						e[0].rotation.x=e[2].x+sin(ph*2.1)*0.06
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*5.2)*0.20
+			2:
+				for side in [["FinL",-1.0],["FinR",1.0]]:
+					if rig.has(side[0]):
+						var fn=rig[side[0]]
+						fn[0].rotation.z=fn[2].z+side[1]*sin(ph*3.2)*0.28
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.x=t[2].x+sin(ph*3.2-0.7)*0.22
+				if rig.has("Bubbles"):
+					var bu=rig["Bubbles"]
+					bu[0].position.y=bu[1].y+sin(ph*2.6)*0.08
+					bu[0].rotation.y=ph*0.9
+			3:
+				for side in [["WingL",-1.0],["WingR",1.0]]:
+					if rig.has(side[0]):
+						var w=rig[side[0]]
+						w[0].rotation.z=w[2].z+side[1]*(0.12+sin(ph*7.2)*0.38)
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.x=t[2].x+sin(ph*4.0)*0.15
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.z=h[2].z+sin(ph*2.3)*0.06
 
 func crown(pet_node):
 	var peak=joint(pet_node.get_child(1),Y*1.051)

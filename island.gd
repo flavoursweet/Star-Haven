@@ -65,6 +65,7 @@ var goal=-1
 var migrating=false
 var audio_cache={}
 var busy=false
+var battle_seq_id:int=0
 var fighter:Node3D
 var rival:Node3D
 var grid=AStarGrid2D.new()
@@ -368,6 +369,41 @@ func chime(freq):
 	var player=AudioStreamPlayer.new()
 	add_child(player)
 	player.stream=audio_cache[freq]
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+func sfx_impact(kind:String):
+	if not sound_on or AudioServer.get_driver_name()=="Dummy": return
+	var key="sfx_"+kind
+	if not audio_cache.has(key):
+		var wav=AudioStreamWAV.new()
+		wav.mix_rate=22050
+		wav.format=AudioStreamWAV.FORMAT_16_BITS
+		var n_samp=7000 if kind in ["heavy","break"] else 4800
+		var samples=PackedByteArray()
+		samples.resize(n_samp*2)
+		var rng_s=RandomNumberGenerator.new()
+		rng_s.seed=909
+		for i in n_samp:
+			var t=float(i)/22050.0
+			var v=0.0
+			if kind=="hit":
+				var f=lerpf(210.0,62.0,minf(1.0,t*14.0))
+				v=exp(-22.0*t)*(sin(TAU*f*t)*0.78+rng_s.randf_range(-0.35,0.35)*exp(-48.0*t))
+			elif kind=="heavy":
+				var f=lerpf(165.0,44.0,minf(1.0,t*10.0))
+				v=exp(-12.5*t)*(sin(TAU*f*t)*0.85+0.35*sin(TAU*f*2.02*t)+rng_s.randf_range(-0.45,0.45)*exp(-30.0*t))
+			elif kind=="break":
+				v=exp(-16.0*t)*(sin(TAU*1340.0*t)*0.45+sin(TAU*890.0*t)*0.35+rng_s.randf_range(-0.6,0.6)*exp(-24.0*t))
+			else:
+				v=exp(-11.0*t)*(sin(TAU*587.0*t)*0.45+sin(TAU*880.0*t)*0.40+sin(TAU*1175.0*t)*0.22)
+			samples.encode_s16(2*i,clampi(roundi(v*6400.0),-30000,30000))
+		wav.data=samples
+		audio_cache[key]=wav
+	var player=AudioStreamPlayer.new()
+	add_child(player)
+	player.stream=audio_cache[key]
 	player.finished.connect(player.queue_free)
 	player.play()
 
@@ -932,10 +968,11 @@ func _process(dt):
 		wild[i].get_child(1).rotation.z=0.064*sin(elapsed*1.78+i)
 	if mode in ["duel","result"]:
 		battle_stage.update(camera,elapsed,dt)
-		if is_instance_valid(fighter):
-			fighter.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7)
-		if is_instance_valid(rival):
-			rival.get_child(1).position.y=0.622+0.079*sin(elapsed*3.7+2)
+		if battle_stage.hitstop_timer<=0.0:
+			if is_instance_valid(fighter):
+				fighter.get_child(1).position.y=0.58+0.065*sin(elapsed*3.2)
+			if is_instance_valid(rival):
+				rival.get_child(1).position.y=0.58+0.065*sin(elapsed*3.2+2.0)
 
 
 func move_hero(dt):
@@ -1050,6 +1087,7 @@ func _sync_battle_mirrors():
 
 
 func start_duel(k):
+	battle_seq_id+=1
 	opponent=k
 	mode="duel"
 	busy=false
@@ -1089,44 +1127,125 @@ func act(index):
 	if not res.get("ok",false):
 		busy=false
 		return
-	_sync_battle_mirrors()
-	battle_stage.sync_shields(battle_engine.player["shield"],battle_engine.enemy["shield"])
-	battle_stage.cheer_hero()
-	ui.duel_update(res["summary"])
-	chime([440,740,988,1175][clampi(index,0,3)])
 
+	# Headless regression tests (check.gd) resolve deterministically without async animation wait
+	if DisplayServer.get_name()=="headless":
+		_sync_battle_mirrors()
+		battle_stage.sync_shields(battle_engine.player["shield"],battle_engine.enemy["shield"])
+		ui.duel_update(res["summary"],false)
+		finish_turn()
+		return
+
+	battle_seq_id+=1
+	var my_seq:int=battle_seq_id
+	ui.set_controls_locked(true)
+	ui.apply_snapshot(res["pre_snap"],false)
+	_play_turn_beats(res,my_seq)
+
+
+func _play_turn_beats(res:Dictionary, my_seq:int):
+	var beats:Array=res.get("beats",[])
+	for b_idx in beats.size():
+		if battle_seq_id!=my_seq or mode!="duel": return
+		var beat:Dictionary=beats[b_idx]
+		var btype:String=beat.get("beat_type","")
+		var snap:Dictionary=beat.get("snap",{})
+
+		if btype=="action":
+			var side:String=beat["side"]
+			var elem:String=beat["element"]
+			var kind:String=beat["kind"]
+			var heavy:bool=bool(beat.get("heavy",false))
+			var ti:Dictionary=BattleEngineCls.Data.get_type_info(elem)
+
+			# 1. Anticipation wind-up + Move Banner (~0.36s)
+			ui.show_move_banner("%s 使出了「%s」！"%[beat["actor_name"],beat["skill_name"]],ti["color"],0.92)
+			ui.report.text="%s 正在施放「%s」..."%[beat["actor_name"],beat["skill_name"]]
+			battle_stage.play_anticipation(art,side,elem,heavy)
+			if side=="player": battle_stage.cheer_hero()
+			chime(587 if side=="player" else 440)
+			await get_tree().create_timer(0.36).timeout
+			if battle_seq_id!=my_seq or mode!="duel": return
+
+			# 2. Bespoke 3D Skill Animation flying across the wide symmetrical arena (~0.52-0.68s)
+			var flight_dur:float=battle_stage.play_skill_animation(art,side,beat["skill_id"],elem,kind,heavy)
+			chime(784 if heavy else 659)
+			await get_tree().create_timer(flight_dur).timeout
+			if battle_seq_id!=my_seq or mode!="duel": return
+
+			# 3. Exact Impact Feedback (Hit-Stop, Hit-Flash, Knockback, Shockwave, SFX, Trailing HP Drain!)
+			var hit_ev:Dictionary=beat.get("hit",{})
+			if not hit_ev.is_empty():
+				var t_side:String=hit_ev["side"]
+				var hp_d:int=int(hit_ev["hp_dmg"])
+				var sh_d:int=int(hit_ev["shield_dmg"])
+				var broke:bool=bool(hit_ev["broke_shield"])
+				var blocked:bool=(hp_d==0 and sh_d>0 and not broke)
+				var mult:float=float(hit_ev["mult"])
+				battle_stage.play_hit_impact(art,t_side,elem,hp_d,broke,blocked,mult,heavy)
+				if broke: sfx_impact("break")
+				elif blocked: sfx_impact("shield")
+				elif heavy or mult>1.05 or hp_d>=24: sfx_impact("heavy")
+				else: sfx_impact("hit")
+			else:
+				sfx_impact("shield")
+
+			battle_stage.sync_shields(int(snap["p_shield"]),int(snap["e_shield"]))
+			ui.apply_snapshot(snap,true)
+			_spawn_beat_popups(beat.get("events",[]))
+
+			# Breathing pause so player clearly reads impact & HP drain before next actor moves!
+			await get_tree().create_timer(0.50).timeout
+			if battle_seq_id!=my_seq or mode!="duel": return
+
+		elif btype=="phase2":
+			ui.show_move_banner("★ %s · %s！"%[battle_engine.enemy["name"],beat["name"]],"ff8833",1.15)
+			ui.report.text="对手进入二阶段【%s】！"%beat["name"]
+			battle_stage.play_phase2_nova(art)
+			sfx_impact("heavy")
+			chime(880)
+			battle_stage.sync_shields(int(snap["p_shield"]),int(snap["e_shield"]))
+			ui.apply_snapshot(snap,true)
+			ui.popup_number(true,"★ %s！"%beat["name"],"ffaa44",0.05,0.0,true)
+			await get_tree().create_timer(0.75).timeout
+			if battle_seq_id!=my_seq or mode!="duel": return
+
+		elif btype=="eot":
+			battle_stage.sync_shields(int(snap["p_shield"]),int(snap["e_shield"]))
+			ui.apply_snapshot(snap,true)
+			_spawn_beat_popups(beat.get("events",[]))
+			chime(523)
+			await get_tree().create_timer(0.45).timeout
+			if battle_seq_id!=my_seq or mode!="duel": return
+
+	_sync_battle_mirrors()
+	ui.duel_update(res["summary"],true)
+	finish_turn()
+	if mode=="duel":
+		ui.set_controls_locked(false)
+
+
+func _spawn_beat_popups(evs:Array):
 	var p_stack:=0.0
 	var e_stack:=0.0
-	var p_did_attack:=false
-	var e_did_attack:=false
-	var p_did_guard:=false
-
-	for idx_ev in res["events"].size():
-		var ev:Dictionary=res["events"][idx_ev]
-		var delay:=0.08*float(idx_ev)
+	for ev in evs:
 		match ev["type"]:
-			"cast":
-				battle_stage.play_elemental_vfx(art,ev["element"],ev["side"],ev["kind"])
-				if ev["side"]=="player":
-					if ev["kind"]=="attack": p_did_attack=true
-					else: p_did_guard=true
-				else:
-					if ev["kind"]=="attack": e_did_attack=true
 			"shield":
 				var is_e:bool=ev["side"]=="enemy"
-				ui.popup_number(is_e,"护盾 +%d"%ev["amount"],"8ef4ff",delay,e_stack if is_e else p_stack)
-				if is_e: e_stack+=42.0
-				else: p_stack+=42.0
+				ui.popup_number(is_e,"护盾 +%d"%ev["amount"],"8ef4ff",0.02,e_stack if is_e else p_stack,false)
+				if is_e: e_stack+=44.0
+				else: p_stack+=44.0
 			"hit":
 				var is_e:bool=ev["side"]=="enemy"
 				var total_d:int=int(ev["hp_dmg"])+int(ev["shield_dmg"])
 				var mult:float=float(ev["mult"])
 				var word:=""
 				var col:="fff6d7" if is_e else "ffae85"
+				var is_big:=false
 				if ev["broke_shield"]:
 					word="破盾 −%d"%total_d
 					col="ffdc6e"
-					battle_stage.pulse_camera(Vector3(1.1 if is_e else -1.1,0.2,0),-1.4,0.42)
+					is_big=true
 				elif int(ev["hp_dmg"])==0 and int(ev["shield_dmg"])>0:
 					word="护盾格挡"
 					col="8ffff0"
@@ -1135,34 +1254,17 @@ func act(index):
 					word="%s−%d"%[prefix,int(ev["hp_dmg"])]
 					if mult>1.05:
 						col="ffd859" if is_e else "ff7e66"
-						battle_stage.pulse_camera(Vector3(0.9 if is_e else -0.9,0.2,0),-1.1,0.32)
+						is_big=true
 					elif int(ev["hp_dmg"])>=24:
-						battle_stage.pulse_camera(Vector3(0.6 if is_e else -0.6,0.1,0),-0.9,0.26)
-				ui.popup_number(is_e,word,col,delay+0.12,e_stack if is_e else p_stack)
-				if is_e: e_stack+=42.0
-				else: p_stack+=42.0
+						is_big=true
+				ui.popup_number(is_e,word,col,0.0,e_stack if is_e else p_stack,is_big)
+				if is_e: e_stack+=48.0
+				else: p_stack+=48.0
 			"popup":
 				var is_e:bool=ev["side"]=="enemy"
-				ui.popup_number(is_e,ev["text"],ev["color"],delay+0.16,e_stack if is_e else p_stack)
-				if is_e: e_stack+=40.0
-				else: p_stack+=40.0
-			"phase2":
-				battle_stage.play_phase2_nova(art)
-				ui.popup_number(true,"★ %s！"%ev["name"],"ffaa44",delay+0.15,e_stack)
-				e_stack+=44.0
-
-	var tw=create_tween()
-	if p_did_attack:
-		tw.tween_property(fighter,"position",Vector3(-0.75,0.48,0.35),0.14).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(fighter,"position",BattleStageCls.FIGHTER_LOCAL,0.17)
-	elif p_did_guard:
-		tw.tween_property(fighter,"scale",Vector3(1.82,1.18,1.82),0.13)
-		tw.tween_property(fighter,"scale",Vector3.ONE*1.56,0.16)
-	if e_did_attack:
-		tw.tween_property(rival,"position",Vector3(0.75,0.42,0.35),0.14).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(rival,"position",BattleStageCls.RIVAL_LOCAL,0.15)
-	tw.tween_interval(0.16)
-	tw.tween_callback(finish_turn)
+				ui.popup_number(is_e,ev["text"],ev["color"],0.08,e_stack if is_e else p_stack,false)
+				if is_e: e_stack+=42.0
+				else: p_stack+=42.0
 
 
 func finish_turn():
@@ -1190,7 +1292,9 @@ func take_friend():
 
 
 func return_home():
-	if busy or mode not in ["result","duel"]: return
+	if mode not in ["result","duel"]: return
+	battle_seq_id+=1
+	busy=false
 	mode="island"
 	battle_stage.close()
 	arena=null
