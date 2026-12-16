@@ -20,9 +20,7 @@ func setup(owner):
 	g=owner.g
 	data=owner.journal
 	story=g.story
-	task_button=ui.button(ui.world,"",26,182,284,45,tracker,GOLD,INK,16)
-	refresh_story()
-	ui.button(ui.world,"旅行背包",171,130,139,43,bag,TEAL,PAPER,17)
+	ui.button(ui.world,"旅行背包",995,25,108,49,bag,"12324ce8",PAPER,16)
 
 func page(w,h):
 	g.mode="town_page"
@@ -52,23 +50,84 @@ func wallet(p,x,y):
 	var c2=ui.panel(p,x+212,y,196,44,"c9e6ec",15)
 	ui.label(c2,"星币   × %d"%data.star_coins,0,0,196,44,18,INK,true)
 
-func bag(section=0):
+func _item_icon_key(key:String)->String:
+	if key in g.growth.D.MOVES:
+		return "book"+str(g.growth.D.MOVES[key][1]+1)
+	return key
+
+func _item_desc(key:String)->String:
+	if key=="ticket":
+		return "彩票体验券 ×%d  ·  可在镇东彩票柜台免费体验一次"%story.vouchers
+	if key in g.growth.D.MOVES:
+		var m=g.growth.D.MOVES[key]
+		return "%s ×%d  ·  %s · %s（点击即可让星灵学习）"%[g.growth.item_name(key),int(g.growth.stock.get(key,0)),g.growth.D.RARITY[m[1]],m[5]]
+	var qty:int=int(g.growth.stock.get(key,0))
+	var value=g.growth.ITEMS[key][2]
+	if key.begins_with("ball"):
+		return "%s ×%d  ·  捕获倍率 ×%s（野外战斗时使用）"%[g.growth.item_name(key),qty,str(value)]
+	if key.begins_with("fruit"):
+		return "%s ×%d  ·  增加 %d 点经验（点击即可使用）"%[g.growth.item_name(key),qty,int(value)]
+	var stat_lbl:="恢复 %d 点生命"%int(value) if key.begins_with("hp") else "恢复 %d 点星能"%int(value)
+	return "%s ×%d  ·  %s（战斗时使用）"%[g.growth.item_name(key),qty,stat_lbl]
+
+func bag(section=0,item_page:int=0):
 	if g.mode not in ["town_page","island","book"]: return
 	tab=clampi(section,0,1)
-	var p=page(924,510)
+	var p=page(924,524)
 	ui.label(p,"旅行背包",33,19,192,50,27,INK,true,0)
 	for i in 2:
-		ui.button(p,["随身行囊","访客伙伴"][i],261+i*158,22,144,45,bag.bind(i),TEAL if i==tab else "eee3ca",PAPER if i==tab else INK,17)
+		ui.button(p,["随身行囊","访客伙伴"][i],248+i*158,22,144,45,bag.bind(i,0),TEAL if i==tab else "eee3ca",PAPER if i==tab else INK,17)
+	ui.button(p,"星灵仓库",604,22,158,45,g.book,GOLD,INK,16)
 	match tab:
 		0:
-			wallet(p,31,95)
-			ui.label(p,"小镇手记   %d / 15"%life.get_ref().local_count(),570,95,312,43,18,TEAL,true,2)
-			var box=ui.panel(p,31,164,862,296,"f4ecd8",20,"dfd1b0",2)
-			ui.label(box,"我的行囊与生计账本",28,22,420,38,22,INK,true,0)
-			paragraph(box,"集市找小敏买道具，诊所找药店老板，研究所找小莹补习或寄送星灵。\n\n金币不够？找小翔接跑腿活，或去镇上找宝箱。",28,74,800,120,17,"3e5f68")
-			ui.button(box,"队伍与仓库",28,218,242,52,g.training.roster,TEAL,PAPER)
-			ui.button(box,"道具与技能书",302,218,242,52,g.training.inventory,GOLD,INK)
-			ui.button(box,"小镇导览",576,218,242,52,g.guide_from_bag,TEAL,PAPER)
+			wallet(p,31,86)
+			ui.label(p,"点击图标查看说明；经验果与技能书可直接使用",455,86,437,44,15,TEAL,true,2)
+			var owned:Array=[]
+			var order_prefixes=["ball","hp","en","fruit"]
+			for pref in order_prefixes:
+				for tier in ["1","2","3"]:
+					var k:String=pref+tier
+					if int(g.growth.stock.get(k,0))>0:
+						owned.append([k,int(g.growth.stock[k])])
+			if story.vouchers>0:
+				owned.append(["ticket",int(story.vouchers)])
+			for k in g.growth.stock.keys():
+				if str(k) in g.growth.D.MOVES and int(g.growth.stock[k])>0:
+					owned.append([str(k),int(g.growth.stock[k])])
+			var bg=ui.panel(p,31,142,862,306,"f4ecd8",20,"dfd1b0",2)
+			var info_lbl=ui.label(p,"只展示已收集到的道具，点击图标查看详情。",34,462,650,40,15,TEAL,true,0)
+			if owned.is_empty():
+				ui.label(bg,"还没有收集到道具。",0,115,862,60,21,TEAL,true)
+				return
+			var page_total:int=maxi(1,ceili(float(owned.size())/8.0))
+			var cur_p:int=clampi(item_page,0,page_total-1)
+			for i in 8:
+				var idx:int=cur_p*8+i
+				if idx>=owned.size(): break
+				var entry:Array=owned[idx]
+				var key:String=str(entry[0])
+				var qty:int=int(entry[1])
+				var col:int=i%4
+				var row:int=i/4
+				var usable:bool=key.begins_with("fruit") or (key in g.growth.D.MOVES)
+				var captured_key:String=key
+				var captured_usable:bool=usable
+				var card_action:Callable=func():
+					if captured_usable:
+						g.training.choose_item(captured_key)
+					else:
+						info_lbl.text=_item_desc(captured_key)
+				var card=ui.button(bg,"",20+col*208,16+row*140,196,128,card_action,"fff9e9",INK,14)
+				var icon=Icons.put(ui,card,_item_icon_key(key),62,8,72)
+				if icon: icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				ui.label(card,g.growth.item_name(key) if key!="ticket" else "彩票体验券",6,80,184,24,14,INK,true)
+				var badge_pill=ui.panel(card,128,8,58,24,"173854" if not usable else "116b63",12)
+				badge_pill.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				ui.label(badge_pill,"×%d"%qty,0,0,58,24,13,PAPER,true)
+				ui.label(card,"点击使用" if usable else "点击查看",6,104,184,20,12,"a05719" if usable else "587380",true)
+			if page_total>1:
+				ui.button(p,"上一页",700,460,90,42,bag.bind(0,cur_p-1),"eee3ca",INK,14).disabled=(cur_p==0)
+				ui.button(p,"下一页",800,460,90,42,bag.bind(0,cur_p+1),"eee3ca",INK,14).disabled=(cur_p+1>=page_total)
 		1:
 			ui.label(p,"观察 %d / 4    ·    结识 %d / 4    ｜   探索伙伴只随行，出战仍由%s负责。"%[data.seen.size(),data.pals.size(),ui.pet_name(g.chosen)],32,80,870,43,16,TEAL,true,0)
 			for i in 4:
@@ -185,8 +244,16 @@ const LINES={
 		"券去镇东店里用就行。我先回去干活了，今天的梦做到这儿。"]
 }
 
+func _item_child_holder(btn:Control)->Control:
+	var h:=Control.new()
+	h.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	btn.add_child(h)
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return h
+
 func refresh_story():
-	task_button.text="主线  ·  "+story.OBJECTIVES[story.stage]
+	if is_instance_valid(task_button):
+		task_button.text="主线  ·  "+story.OBJECTIVES[story.stage]
 
 func tracker():
 	if g.mode not in ["island","town_page"]: return
@@ -231,7 +298,24 @@ func character(p,n):
 	vp.add_child(light)
 	light.rotation_degrees=Vector3(-28,22,0)
 	var ribbon=ui.panel(box,16,237,213,43,NAVY,16)
-	ui.label(ribbon,"我" if n<0 else data.NPCS[n].name,0,0,213,43,19,PAPER,true)
+	ui.label(ribbon,"我" if n<0 else ("小剑" if n==6 else data.NPCS[n].name),0,0,213,43,19,PAPER,true)
+
+func xiaojian_talk():
+	var p=page(912,450)
+	ui.label(p,"风铃东广场   /   剑羽少侠  ·  小剑",34,18,690,48,22,TEAL,true,0)
+	character(p,6)
+	ui.label(p,"小剑",308,68,260,44,26,INK,true,0)
+	paragraph(p,"剑要快，心要定。我身边这只剑羽狼，最擅长在风里借翼化剑，接得住它一招「苍羽剑舞」的对手可不多。",308,116,562,92,20)
+	var badge_box=ui.panel(p,308,218,562,116,"f2ead6",18,"dcd0b0",2)
+	ui.portrait(badge_box,15,12,8,98)
+	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.10）",124,14,420,30,19,INK,true,0)
+	ui.label(badge_box,"剑系  ·  特性：剑心澄明（暴击率 +10%）",124,46,420,26,15,TEAL,true,0)
+	ui.label(badge_box,"专属技：苍羽剑舞（威力 165 · 破防）",124,74,420,26,15,"8c4e18",false,0)
+	ui.button(p,"切磋 · 剑羽狼",588,354,270,56,func():
+		close()
+		g.preview_duel(15)
+	,GOLD,INK,19)
+	ui.button(p,"返回小镇",308,354,220,56,close,"e6efeb",INK,18)
 
 func conversation(n,step=0,choice=0):
 	var s=story.stage
@@ -258,12 +342,9 @@ func conversation(n,step=0,choice=0):
 			ui.button(p,["接下差事","","领工钱","接下送货","交货取收条","交收条领钱"][s],588,310,270,60,complete.bind(s,n),GOLD,INK,19)
 		else:
 			ui.button(p,"继续对话  ›",588,310,270,60,conversation.bind(n,step+1),GOLD,INK,19)
-	elif n in [0,2,3] and not life.get_ref().rooms.index:
-		ui.button(p,["去研究所","","去钟楼","去诊所"][n],588,310,270,60,go.bind([9,9,11,10][n]),GOLD,INK,18)
 	if n!=3:
 		var action=lottery if n==5 else g.training.service.bind(3 if n==4 else n)
 		ui.button(p,["研究所服务","购买商品","接跑腿活","","查看队伍","看看彩票"][n],29,75,245,50,action,TEAL,PAPER,18)
-	ui.label(p,"主线   /   "+story.OBJECTIVES[s],305,388,549,34,16,TEAL,true,0)
 
 func complete(s,n):
 	var result=story.advance(s,n,g.growth)
@@ -288,8 +369,7 @@ func complete(s,n):
 			x+=164
 	else:
 		paragraph(p,result,37,79,690,135,19)
-	ui.button(p,"稍后再去",40,h-98,190,56,close,TEAL,PAPER,17)
-	ui.button(p,"去彩票店" if story.stage==story.DONE else story.OBJECTIVES[story.stage],256,h-98,458,56,track_story,GOLD,INK,18)
+	ui.button(p,"收下",283,h-98,190,56,close,GOLD,INK,18)
 
 func reward_info(hint,key):
 	var pet=g.growth.captain()

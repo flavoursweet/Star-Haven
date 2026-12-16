@@ -608,6 +608,116 @@ def build_pet_13_jellyfish(root):
         pb.build_object(root)
 
 
+# =============================================================================
+# PET 15: 剑羽狼 (Blade, Proud Silver-Cobalt Wolf with Glowing Sword-Feather Wings)
+# =============================================================================
+def build_pet_15_wolf(root):
+    NAVY = "264075"
+    STEEL = "4068b5"
+    SILVER = "f3f8ff"
+    CYAN = "72e4ff"
+    ICE = "dcfaff"
+    GOLD = "ffd24c"
+
+    torso = PartBuilder("Torso", pivot=(0.0, -0.05, 0.0))
+    # Athletic sleek lupine chest & hindquarters
+    torso.loft(
+        [(0.0, -0.14, -0.38), (0.0, -0.08, -0.06), (0.0, 0.02, 0.24)],
+        [(0.23, 0.24), (0.26, 0.27), (0.29, 0.30)],
+        [NAVY, STEEL], segs=18
+    )
+    # Fluffy spiked silver chest ruff + glowing golden star-blade brooch!
+    for i in range(7):
+        a = -1.2 + i * 0.40
+        torso.loft(
+            [(sin(a) * 0.20, 0.06, 0.30 + cos(a) * 0.12), (sin(a) * 0.28, -0.06, 0.42 + cos(a) * 0.14), (sin(a) * 0.30, -0.22, 0.44 + cos(a) * 0.10)],
+            [(0.075, 0.055), (0.065, 0.045), (0.015, 0.015)],
+            [SILVER, SILVER], segs=8
+        )
+    torso.ellipsoid((0.0, 0.02, 0.49), (0.072, 0.092, 0.036), GOLD, u_seg=12, v_seg=8)
+    torso.ellipsoid((0.0, 0.02, 0.495), (0.115, 0.024, 0.028), GOLD, u_seg=10, v_seg=6)
+    torso.ellipsoid((0.0, 0.02, 0.52), (0.036, 0.048, 0.020), CYAN, u_seg=10, v_seg=6)
+
+    # 4 Sturdy Wolf Legs resting cleanly on ground at y = -0.56 with cyan ankle cuffs
+    for s in (-1, 1):
+        # Forelegs
+        torso.loft([(s * 0.20, -0.04, 0.22), (s * 0.20, -0.32, 0.24), (s * 0.20, -0.50, 0.26)],
+                   [(0.095, 0.095), (0.075, 0.075), (0.068, 0.075)], [STEEL, NAVY], segs=12)
+        torso.ellipsoid((s * 0.20, -0.515, 0.30), (0.088, 0.055, 0.115), SILVER, flatten_bottom=0.25, u_seg=12, v_seg=8)
+        torso.ellipsoid((s * 0.20, -0.45, 0.26), (0.078, 0.024, 0.082), CYAN, u_seg=10, v_seg=6)
+        # Hind legs
+        torso.loft([(s * 0.21, -0.08, -0.28), (s * 0.22, -0.34, -0.34), (s * 0.21, -0.50, -0.30)],
+                   [(0.110, 0.125), (0.078, 0.088), (0.068, 0.075)], [NAVY, STEEL], segs=12)
+        torso.ellipsoid((s * 0.21, -0.515, -0.26), (0.088, 0.055, 0.115), SILVER, flatten_bottom=0.25, u_seg=12, v_seg=8)
+
+    # Proud Chivalrous Wolf Head, swept crest, muzzle & gold brow sword emblem
+    head = PartBuilder("Head", pivot=(0.0, 0.24, 0.28))
+    head.ellipsoid((0.0, 0.34, 0.34), (0.31, 0.28, 0.30), STEEL, u_seg=22, v_seg=14)
+    for s in (-1, 1):
+        head.ellipsoid((s * 0.27, 0.28, 0.32), (0.12, 0.09, 0.11), SILVER, rot_euler=(0.0, s * 0.25, -s * 0.25), u_seg=12, v_seg=8)
+    # Lupine muzzle + navy nose + confident smirk
+    head.loft([(0.0, 0.27, 0.46), (0.0, 0.26, 0.62), (0.0, 0.265, 0.72)],
+              [(0.155, 0.115), (0.125, 0.095), (0.085, 0.065)], [SILVER, SILVER], segs=14)
+    head.ellipsoid((0.0, 0.30, 0.75), (0.042, 0.028, 0.028), "1e2438", u_seg=10, v_seg=6)
+    # Swept blue-cyan crest mane tufts + gold blade mark on forehead
+    for ci, dx, dy, dz in [(0, 0.0, 0.68, 0.08), (-1, -0.14, 0.64, 0.12), (1, 0.14, 0.64, 0.12)]:
+        head.loft([(dx * 0.5, 0.52, 0.36), (dx, dy, dz), (dx * 1.2, dy + 0.08, dz - 0.14)],
+                  [(0.075, 0.065), (0.055, 0.045), (0.012, 0.012)], [STEEL, CYAN], segs=8)
+    head.ellipsoid((0.0, 0.47, 0.59), (0.024, 0.068, 0.022), GOLD, u_seg=8, v_seg=6)
+
+    # Sharp Pointed Wolf Ears (`EarL`, `EarR`) with cyan inner cushion & gold ring cuff
+    ear_l = PartBuilder("EarL", pivot=(-0.19, 0.54, 0.30))
+    ear_r = PartBuilder("EarR", pivot=(0.19, 0.54, 0.30))
+    for s, epb in [(-1, ear_l), (1, ear_r)]:
+        epb.loft(
+            [(s * 0.18, 0.52, 0.30), (s * 0.26, 0.76, 0.26), (s * 0.33, 1.00, 0.20)],
+            [(0.105, 0.075), (0.082, 0.052), (0.018, 0.014)],
+            [NAVY, CYAN], segs=10
+        )
+        epb.loft(
+            [(s * 0.19, 0.56, 0.35), (s * 0.26, 0.75, 0.30), (s * 0.30, 0.88, 0.25)],
+            [(0.055, 0.022), (0.038, 0.015), (0.012, 0.008)],
+            [ICE, ICE], segs=8
+        )
+        epb.ellipsoid((s * 0.26, 0.72, 0.27), (0.095, 0.030, 0.068), GOLD, rot_euler=(0.0, 0.0, -s * 0.28), u_seg=10, v_seg=6)
+
+    # Twin Articulated Sword-Feather Shoulder Wings (`WingL`, `WingR` — 3 layered sleek blades each!)
+    wing_l = PartBuilder("WingL", pivot=(-0.27, 0.12, 0.10))
+    wing_r = PartBuilder("WingR", pivot=(0.27, 0.12, 0.10))
+    for s, wpb in [(-1, wing_l), (1, wing_r)]:
+        # Gold hilt joint collar
+        wpb.ellipsoid((s * 0.30, 0.14, 0.10), (0.078, 0.078, 0.078), GOLD, u_seg=12, v_seg=8)
+        for dx, dy, dz, width, col_b, col_t in [
+            (0.92, 0.62, -0.18, 0.115, NAVY, ICE),
+            (0.84, 0.40, -0.26, 0.102, STEEL, CYAN),
+            (0.72, 0.18, -0.34, 0.088, STEEL, CYAN),
+        ]:
+            wpb.loft(
+                [(s * 0.30, 0.14, 0.08), (s * (0.30 + dx * 0.45), 0.14 + dy * 0.50, 0.08 + dz * 0.45), (s * (0.30 + dx), 0.14 + dy, 0.08 + dz)],
+                [(width * 0.55, 0.024), (width, 0.028), (0.014, 0.010)],
+                [col_b, col_t], segs=8
+            )
+
+    # 3-Feather Sweeping Sword-Plume Wolf Tail (`Tail`)
+    tail = PartBuilder("Tail", pivot=(0.0, -0.06, -0.44))
+    tail.ellipsoid((0.0, -0.04, -0.46), (0.085, 0.085, 0.075), GOLD, u_seg=10, v_seg=6)
+    for tx, ty, tz, w_t in [(0.0, 0.52, -0.92, 0.12), (-0.22, 0.40, -0.84, 0.095), (0.22, 0.40, -0.84, 0.095)]:
+        tail.loft(
+            [(0.0, -0.04, -0.46), (tx * 0.48, ty * 0.45, -0.46 + (tz + 0.46) * 0.48), (tx, ty, tz)],
+            [(w_t * 0.65, 0.032), (w_t, 0.035), (0.016, 0.012)],
+            [NAVY, CYAN], segs=8
+        )
+
+    # Sharp Amber-Gold Wolf Eyes cleanly seated on front head contour (`EyeL`, `EyeR`)
+    eye_l = PartBuilder("EyeL", pivot=(-0.145, 0.39, 0.605))
+    eye_r = PartBuilder("EyeR", pivot=(0.145, 0.39, 0.605))
+    for s, epb in [(-1, eye_l), (1, eye_r)]:
+        add_glossy_eye(epb, (s * 0.145, 0.39, 0.605), 0.056, 0.072, 0.034, s * 0.24, iris_col="f8b030", side=s)
+
+    for pb in (torso, head, ear_l, ear_r, wing_l, wing_r, tail, eye_l, eye_r):
+        pb.build_object(root)
+
+
 BUILDERS = [
     (8, "pet_8_elephant", build_pet_8_elephant),
     (9, "pet_9_koifish", build_pet_9_koifish),
@@ -615,6 +725,7 @@ BUILDERS = [
     (11, "pet_11_tortoise", build_pet_11_tortoise),
     (12, "pet_12_fox", build_pet_12_fox),
     (13, "pet_13_jellyfish", build_pet_13_jellyfish),
+    (15, "pet_15_wolf", build_pet_15_wolf),
 ]
 
 

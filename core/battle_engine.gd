@@ -95,7 +95,7 @@ func begin(roster,k,trial=false):
 	energy=player.charge
 	var lv=Data.LEVELS[k]
 	tutorial=k==1 and roster.wins==0
-	enemy=unit(k,lv,"enemy",Data.SCHOOLS[Data.SPEC[k][8]])
+	enemy=unit(k,lv,"enemy",["fast","sword_plume","cut","moon"] if k==15 else Data.SCHOOLS[Data.SPEC[k][8]])
 	if lv in [3,5]:
 		enemy.max_hp=roundi(enemy.max_hp*.92)
 		enemy.hp=enemy.max_hp
@@ -113,7 +113,7 @@ func begin(roster,k,trial=false):
 
 func plan():
 	var key="hit"
-	var school=Data.SCHOOLS[Data.SPEC[enemy.id][8]]
+	var school=["fast","sword_plume","cut","bloom","thorn","moon"] if enemy.id==15 else Data.SCHOOLS[Data.SPEC[enemy.id][8]]
 	if not tutorial:
 		if enemy.charge>=5: key=school[5]
 		elif enemy.charge==4 and enemy.level>=10 and player.hp>enemy.atk*2: key="hit"

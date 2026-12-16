@@ -456,7 +456,7 @@ func pet(parent,kind):
 			if node is MeshInstance3D:
 				node.material_override=mat
 			var nm:String=node.name
-			if nm in ["Torso","Head","EarL","EarR","WingL","WingR","FinL","FinR","ArmL","ArmR","FootL","FootR","Tail","SproutTop","Bubbles","Trunk","EyeL","EyeR"]:
+			if nm in ["Torso","Head","EarL","EarR","WingL","WingR","FinL","FinR","ArmL","ArmR","FootL","FootR","Tail","SproutTop","Bubbles","StarHalo","Trunk","EyeL","EyeR"]:
 				rig[nm]=[node,node.position,node.rotation,node.scale]
 				if nm in ["EyeL","EyeR"]:
 					eyes.append([node,node.scale])
@@ -569,6 +569,30 @@ func animate_pets(time:float):
 						rig[key][0].rotation.y=direction*(.38+.47*sin(ph*12.))
 					else: rig[key][0].rotation.z=direction*sin(ph*4.1)*(.26 if kind==6 else .146)
 			0:
+				for side in [["EarL",-1.0],["EarR",1.0]]:
+					if rig.has(side[0]):
+						var e=rig[side[0]]
+						var twitch:float=pow(maxf(0.0,sin(ph*1.7+side[1]*0.9)),10.0)*0.18
+						e[0].rotation.z=e[2].z+side[1]*(0.05+sin(ph*3.6+side[1]*0.5)*0.08+twitch)
+						e[0].rotation.x=e[2].x+sin(ph*2.4)*0.05
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.z=h[2].z+sin(ph*1.9)*0.07
+					h[0].rotation.y=h[2].y+cos(ph*1.4)*0.06
+				for side in [["ArmL",-1.0],["ArmR",1.0]]:
+					if rig.has(side[0]):
+						var a=rig[side[0]]
+						a[0].rotation.z=a[2].z+side[1]*(0.06+sin(ph*3.3+side[1]*0.8)*0.16)
+						a[0].rotation.x=a[2].x+sin(ph*3.3-side[1]*0.7)*0.14
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*4.2)*0.28
+					t[0].rotation.x=t[2].x+sin(ph*2.6)*0.08
+				if rig.has("StarHalo"):
+					var sh=rig["StarHalo"]
+					sh[0].position.y=sh[1].y+sin(ph*2.8)*0.035
+					sh[0].rotation.y=ph*1.15
+			14:
 				if rig.has("SproutTop"):
 					var p=rig["SproutTop"]
 					p[0].rotation.z=p[2].z+sin(ph*3.1)*0.11
@@ -683,6 +707,24 @@ func animate_pets(time:float):
 				if rig.has("Tail"):
 					var t=rig["Tail"]
 					t[0].rotation.x=t[2].x+sin(ph*3.4)*0.14
+			15:
+				for side in [["WingL",-1.0],["WingR",1.0]]:
+					if rig.has(side[0]):
+						var w=rig[side[0]]
+						w[0].rotation.z=w[2].z+side[1]*(0.04+sin(ph*3.1)*0.16)
+						w[0].rotation.y=w[2].y+side[1]*cos(ph*2.2)*0.10
+				for side in [["EarL",-1.0],["EarR",1.0]]:
+					if rig.has(side[0]):
+						var e=rig[side[0]]
+						e[0].rotation.z=e[2].z+side[1]*sin(ph*3.4)*0.08
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.y=h[2].y+sin(ph*1.8)*0.08
+					h[0].rotation.z=h[2].z+cos(ph*1.5)*0.04
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*4.0)*0.24
+					t[0].rotation.x=t[2].x+sin(ph*2.6)*0.08
 
 func crown(pet_node):
 	var peak=joint(pet_node.get_child(1),Y*1.051)

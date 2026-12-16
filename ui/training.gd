@@ -59,8 +59,7 @@ func service(npc):
 			var dest=r.shift
 			pages.close()
 			if g.mode=="room": g.life.rooms.leave()
-			g.visit(dest)
-			g.info("跑腿 · 去"+g.art.STOPS[dest][0]+"，到达后领取 35 金币。")
+			g.info("小翔：顺路帮我去看看「"+g.art.STOPS[dest][0]+"」，自己走过去就能领 35 金币！",3.6)
 		3:
 			section="clinic"
 			list_pets(0)
@@ -70,7 +69,8 @@ func list_pets(index):
 	for uid in r.pets:
 		if uid not in ids: ids.append(uid)
 	offset=clampi(index,0,(ids.size()-1)/6)
-	var p=frame({"team":"队伍与仓库","clinic":"爪印诊所","lab":"星灵研究所","use":"选择使用对象"}[section],inventory if section=="use" else Callable())
+	var p=frame({"team":"星灵仓库","clinic":"爪印诊所","lab":"星灵研究所","use":"选择使用对象"}[section],inventory if section=="use" else Callable())
+	if section=="team": ui.button(p,"星灵图鉴",716,22,115,44,g.ui.collection.bind(1,0),TEAL,PAPER,16)
 	var tips={"team":"前三个队伍位置可出战。点管理调整技能、携带和锁定。","clinic":"每缺 5 生命收 1 金币，不足 5 点按 1 金币算。钱不够可救济到半血。","lab":"补习每次 60 金币。送研只能选择未锁定的仓库星灵，送出后无法找回。","use":r.item_name(item) if item!="" else ""}
 	ui.label(p,tips[section],36,73,906,38,16,TEAL,true,0)
 	for i in 6:
@@ -82,7 +82,9 @@ func list_pets(index):
 		var card=ui.panel(p,32+(i%2)*465,120+(i/2)*120,450,108,"e2f1e9" if id in r.team else "f2ead6",18)
 		ui.portrait(card,a.kind,9,12,80)
 		var pos=("首发" if j==0 else "队员") if id in r.team else "仓库"
-		ui.label(card,"%s  #%d   Lv.%d   %s"%[stats.name,id,a.level,pos],98,6,326,32,18,INK,true,0)
+		var lv_tag=ui.panel(card,98,8,74,30,"ffce58" if id in r.team else "dfd3b7",10)
+		ui.label(lv_tag,"Lv.%d"%a.level,0,0,74,30,17,INK,true)
+		ui.label(card,"%s  #%d   %s"%[stats.name,id,pos],178,7,258,32,18,INK,true,0)
 		ui.label(card,"%s  %s"%[D.QUALITY[a.q],"锁定" if a.locked else ""],98,39,146,26,15,COLORS[a.q],true,0)
 		ui.label(card,"生命 %d / %d  ·  经验 %d / %d"%[a.hp,stats.hp,a.xp,D.need(a.level)],98,68,259,30,14,INK,false,0)
 		var text={"team":"管理","lab":"查看","clinic":"治疗 %d 金"%r.fee(a),"use":"使用"}[section]

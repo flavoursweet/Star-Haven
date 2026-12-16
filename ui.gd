@@ -11,12 +11,13 @@ const MINT="116b63"
 const WHITE="fffbee"
 const GOLD="ffce58"
 const COLORS=["66cd8b","ff9c9b","78d6fc","ffbe4c"]
-const NAMES=["豆芽团","桃桃兔","泡泡鲸","铃羽雀"]
+const NAMES=["王奇奇","桃桃兔","泡泡鲸","铃羽雀"]
 const SKILLS=["萌芽","花舞","浪涌","焰羽"]
 const TRAITS=["萌芽  ·  回复 3 点","花舞  ·  回复 4 点","浪涌  ·  伤害 +1","焰羽  ·  伤害 +2"]
 var base: Control
 var tags=[]
 var pet_tags:Dictionary={}
+var xiaojian_tag:Button
 var progress: Label
 var toast: Label
 var mute: Button
@@ -128,7 +129,7 @@ func pet_name(k:int)->String:
 	return "星灵"
 
 func badge(parent,x,y,d,k):
-	if k>=4:
+	if k==0 or k>=4:
 		var pd:Dictionary=BattleDataRef.get_pet(k)
 		var ring_col:String=str(pd.get("color","8ed4f7"))
 		var holder=panel(parent,x,y,d,d,ring_col,roundi(d*0.5),"ffffffcc",2)
@@ -193,6 +194,8 @@ func build(g):
 		pet_tags[i]=tag
 		if i in [1,2,3]:
 			tags.append(tag)
+	xiaojian_tag=button(world,"     小剑",0,0,114,36,game.approach_xiaojian,"19394cee",WHITE,15)
+	portrait(xiaojian_tag,15,6,2,30)
 	var loc=panel(world,26,23,286,98,"122f41e9",24,"ffffff6a",2,6)
 	badge(loc,11,18,56,-1)
 	region_title=label(loc,"风铃小镇",78,6,128,36,23,WHITE,true,0)
@@ -211,11 +214,10 @@ func build(g):
 	label(star_box,"星币",44,0,46,49,15,"9ef3ff",true,0)
 	star_coin_lbl=label(star_box,"0",90,0,88,49,20,WHITE,true,2)
 
-	button(world,"星灵图鉴",1115,25,136,49,game.book,GOLD,INK,19)
-	mute=button(world,"音效  开",996,25,106,49,game.sound_switch,"12324ce8",WHITE,16)
+	button(world,"星灵仓库",1115,25,136,49,game.book,GOLD,INK,19)
+	mute=button(world,"音效  开",26,130,128,44,game.sound_switch,"12324ce8",WHITE,16)
 	quality_btn=button(world,"画质  中",868,25,116,49,game.cycle_quality,"12324ce8",WHITE,16)
 	map_btn=button(world,"世界地图",740,25,116,49,game.open_world_map,"1a6b73ee",WHITE,16)
-	button(world,"小镇导览",26,130,136,43,game.guide,MINT,WHITE,17)
 	var mini_frame=panel(world,1092,88,158,158,"122f41eb",20,"ffffff6a",2,6)
 	minimap=MinimapCanvas.new()
 	rect(minimap,mini_frame,6,6,146,146)
@@ -389,78 +391,159 @@ func portrait(parent,k,x,y,d):
 	icon.texture=load("res://assets/portraits/spirit_%d.png"%k)
 	return icon
 
-func collection(tab_idx:int=0):
-	var p=modal(936,536)
-	label(p,"星灵图鉴",34,16,170,42,28,INK,true,0)
-	button(p,"风铃初始 (4)",206,20,156,42,collection.bind(0),MINT if tab_idx==0 else "eadfca",WHITE if tab_idx==0 else INK,16)
-	button(p,"群岛新星灵 (6)",372,20,174,42,collection.bind(1),GOLD if tab_idx==1 else "eadfca",INK,16)
-	button(p,"队伍与仓库",572,20,166,42,game.training.roster,MINT,WHITE,16)
-	button(p,"返回探索",754,20,148,42,game.close_book,NAVY,WHITE,16)
-	var starter_owned:=0
-	for sid in [0,1,2,3]:
-		if game.friends.has(sid): starter_owned+=1
-	var extra_owned:=0
-	for eid in [8,9,10,11,12,13]:
-		if game.friends.has(eid): extra_owned+=1
-	if tab_idx==0:
-		label(p,"初始伙伴  %d / 4   ·   已累计结识 %d 只星灵   ·   图鉴显示一级属性，个体请查看队伍与仓库"%[starter_owned,game.friends.size()],36,68,860,26,15,"537180",false,0)
-		for i in 4:
-			var active=game.chosen==i
-			var owned=game.friends.has(i)
-			var pd=BattleDataRef.get_pet(i)
-			var ti=BattleDataRef.get_type_info(pd["type"])
-			var card=panel(p,34+i*220,112,208,382,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
-			portrait(card,i,50,12,108)
-			var tp=panel(card,150,14,44,24,ti["color"],10)
-			label(tp,ti["label"],0,0,44,24,13,INK,true)
-			label(card,pd["name"],0,126,208,34,22,INK,true)
-			label(card,"血%d 攻%d 防%d 速%d"%[pd["hp"],pd["atk"],pd["def"],pd["spd"]],0,162,208,24,13,"526d78",true)
-			label(card,"特性 · "+pd["passive_name"],0,192,208,24,14,"116b63",true)
-			var pdesc=Label.new()
-			rect(pdesc,card,14,222,180,76)
-			pdesc.text=pd["passive_desc"]
-			pdesc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-			pdesc.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-			pdesc.add_theme_font_override("font",font)
-			pdesc.add_theme_font_size_override("font_size",13)
-			pdesc.add_theme_color_override("font_color",Color("466870"))
-			var act=button(card,("管理队伍" if game.life.journal.companion>=0 else "出战中") if active else ("管理队伍" if owned else "尚未结识"),24,316,160,46,game.training.roster,MINT,WHITE,16)
-			act.disabled=(active and game.life.journal.companion<0) or not owned
+var _gray_mat: ShaderMaterial = null
+
+func _get_gray_mat() -> ShaderMaterial:
+	if _gray_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	float g = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+	COLOR = vec4(vec3(g * 0.85), c.a * 0.78);
+}"""
+		_gray_mat = ShaderMaterial.new()
+		_gray_mat.shader = sh
+	return _gray_mat
+
+func _is_species_captured(pid: int) -> bool:
+	if game and pid in game.friends:
+		return true
+	if game and game.growth:
+		for pet_data in game.growth.pets.values():
+			if int(pet_data.get("kind", -1)) == pid:
+				return true
+	return false
+
+func _manage_owned_pet(uid: int):
+	if game and game.training:
+		game.training.section = "team"
+		game.training.select_pet(uid)
+
+func collection(view_mode:int=0,page_idx:int=0):
+	var p=modal(936,540)
+	if view_mode==1:
+		var roster:Array=BattleDataRef.ROSTER_IDS
+		var cap_cnt:=0
+		for sp_id in roster:
+			if _is_species_captured(int(sp_id)):
+				cap_cnt+=1
+		label(p,"星灵图鉴",34,16,160,42,28,INK,true,0)
+		label(p,"已收集 %d / %d 只星灵  ·  点击星灵查看详情"%[cap_cnt,roster.size()],36,64,600,26,15,"537180",false,0)
+		button(p,"星灵仓库",624,20,132,42,collection.bind(0,0),GOLD,INK,16)
+		button(p,"返回探索",770,20,134,42,game.close_book,NAVY,WHITE,16)
+		for idx in roster.size():
+			var pid:int=int(roster[idx])
+			var col:int=idx%4
+			var row:int=idx/4
+			var cx:int=36+col*220
+			var cy:int=102+row*140
+			var owned:bool=_is_species_captured(pid)
+			var pd:Dictionary=BattleDataRef.get_pet(pid)
+			var bg:String="f7f2e2" if owned else "e8e4da"
+			var card_btn:Button=button(p,"",cx,cy,204,128,codex_detail.bind(pid),bg,INK,16)
+			var st_n:StyleBoxFlat=style(bg,18,"7bc4a4" if owned else "cfc8b8",2 if owned else 1,3)
+			var st_h:StyleBoxFlat=style(Color(bg).lightened(0.08),18,"5aa887" if owned else "a8a090",2,4)
+			var st_p:StyleBoxFlat=style(Color(bg).darkened(0.05),18,"5aa887" if owned else "a8a090",2,2)
+			card_btn.add_theme_stylebox_override("normal",st_n)
+			card_btn.add_theme_stylebox_override("hover",st_h)
+			card_btn.add_theme_stylebox_override("pressed",st_p)
+			var icon:TextureRect=portrait(card_btn,pid,59,8,86)
+			if not owned:
+				icon.material=_get_gray_mat()
+			label(card_btn,str(pd["name"]),6,95,192,28,16,INK if owned else "6e7c84",true,1)
 		return
-	label(p,"群岛新星灵  %d / 6   ·   大象·锦鲤·长颈鹿·岩龟·灵狐·水母（试演无消耗，收服请到野外抛球）"%extra_owned,36,68,868,26,15,"537180",false,0)
-	var extra_ids:Array[int]=[8,9,10,11,12,13]
-	for idx in extra_ids.size():
-		var pid:int=extra_ids[idx]
-		var col:int=idx%3
-		var row:int=idx/3
+	var growth=game.growth
+	var ids:Array=[]
+	for uid in growth.team:
+		if uid in growth.pets:
+			ids.append(uid)
+	for uid in growth.pets:
+		if uid not in ids:
+			ids.append(uid)
+	var total:int=ids.size()
+	var max_page:int=maxi(0,(total-1)/6)
+	var cur_page:int=clampi(page_idx,0,max_page)
+	label(p,"星灵仓库",34,16,160,42,28,INK,true,0)
+	label(p,"已拥有 %d 只星灵  ·  出战队伍 %d / 3  ·  点击管理可查看详情、升级与调整技能"%[total,growth.team.size()],36,64,580,26,15,"537180",false,0)
+	button(p,"星灵图鉴",624,20,132,42,collection.bind(1,0),MINT,WHITE,16)
+	button(p,"返回探索",770,20,134,42,game.close_book,NAVY,WHITE,16)
+	var q_colors:Array[String]=["7a7c82","1a6b73","b86b11"]
+	for i in 6:
+		var j:int=cur_page*6+i
+		if j>=total:
+			break
+		var uid:int=int(ids[j])
+		var a:Dictionary=growth.pets[uid]
+		var kind:int=int(a.kind)
+		var lv:int=int(a.level)
+		var in_team:bool=uid in growth.team
+		var is_lead:bool=(not growth.team.is_empty() and int(growth.team[0])==uid)
+		var stats:Dictionary=BattleDataRef.get_pet(kind,lv)
+		var col:int=i%3
+		var row:int=i/3
 		var cx:int=30+col*296
-		var cy:int=108+row*204
-		var active:bool=(game.chosen==pid)
-		var owned:bool=game.friends.has(pid)
-		var pd:Dictionary=BattleDataRef.get_pet(pid)
-		var ti:Dictionary=BattleDataRef.get_type_info(str(pd["type"]))
-		var card=panel(p,cx,cy,282,192,"e0f5df" if active else "f1ebd8",20,"66bca3" if active else "ede2c8",2)
-		portrait(card,pid,10,14,104)
-		var tp=panel(card,14,126,50,24,ti["color"],10)
-		label(tp,str(ti["label"]),0,0,50,24,13,INK,true)
-		label(card,str(pd["name"]),120,10,152,30,20,INK,true,0)
-		label(card,"血%d 攻%d 防%d 速%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"]),int(pd["spd"])],120,42,154,20,12,"526d78",false,0)
-		label(card,"特性·"+str(pd["passive_name"]),120,64,154,20,12,"116b63",true,0)
-		var sk_names:Array[String]=[]
-		for key in BattleDataRef.pool(pid).slice(3,6): sk_names.append(BattleDataRef.MOVES[key][0])
-		var sk_lbl=Label.new()
-		rect(sk_lbl,card,120,86,152,46)
-		sk_lbl.text="技能："+" / ".join(sk_names)
-		sk_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		sk_lbl.add_theme_font_override("font",font)
-		sk_lbl.add_theme_font_size_override("font_size",11)
-		sk_lbl.add_theme_color_override("font_color",Color("466870"))
-		if owned:
-			var act=button(card,("管理队伍" if game.life.journal.companion>=0 else "出战中") if active else "管理队伍",14,144,124,38,game.training.roster,MINT,WHITE,14)
-			act.disabled=(active and game.life.journal.companion<0)
-			button(card,"再次切磋",146,144,122,38,game.preview_duel.bind(pid),GOLD,INK,14)
-		else:
-			button(card,"试演切磋",120,144,148,38,game.preview_duel.bind(pid),GOLD,INK,15)
+		var cy:int=100+row*188
+		var card=panel(p,cx,cy,282,176,"e3f5e4" if in_team else "f3eddc",20,"62ba9f" if in_team else "e6dac0",2)
+		portrait(card,kind,12,14,88)
+		var lv_bg:String=GOLD if in_team else "dfd3b7"
+		var lv_pill=panel(card,108,14,96,42,lv_bg,14,"ffffffaa",1,2)
+		label(lv_pill,"Lv.%d"%lv,0,0,96,42,22,INK,true,1)
+		var pos_txt:String=("首发" if is_lead else "出战") if in_team else "仓库"
+		var pos_bg:String=MINT if is_lead else ("2b8a78" if in_team else "bdb297")
+		var pos_pill=panel(card,210,19,58,32,pos_bg,12)
+		label(pos_pill,pos_txt,0,0,58,32,14,WHITE if in_team else INK,true,1)
+		label(card,str(stats["name"]),108,62,162,30,20,INK,true,0)
+		var q_idx:int=clampi(int(a.q),0,2)
+		var lock_txt:String="  ·  锁定" if bool(a.locked) else ""
+		label(card,"%s%s"%[str(BattleDataRef.QUALITY[q_idx]),lock_txt],108,90,162,22,13,q_colors[q_idx],true,0)
+		label(card,"生命 %d/%d  ·  经验 %d/%d"%[int(a.hp),int(stats["hp"]),int(a.xp),BattleDataRef.need(lv)],16,108,250,24,13,"476878",false,0)
+		button(card,"管理详情",16,134,250,32,_manage_owned_pet.bind(uid),MINT if in_team else "2a7972",WHITE,15)
+	if max_page>0:
+		button(p,"上一页",318,484,108,40,collection.bind(0,cur_page-1),"eadfca",INK,15).disabled=(cur_page==0)
+		label(p,"%d / %d页"%[cur_page+1,max_page+1],432,484,74,40,15,INK,true,1)
+		button(p,"下一页",512,484,108,40,collection.bind(0,cur_page+1),"eadfca",INK,15).disabled=(cur_page>=max_page)
+
+func codex_detail(pid:int):
+	var p=modal(620,446)
+	var owned:bool=_is_species_captured(pid)
+	var pd:Dictionary=BattleDataRef.get_pet(pid)
+	var ti:Dictionary=BattleDataRef.get_type_info(str(pd["type"]))
+	label(p,str(pd["name"]),34,18,220,42,28,INK,true,0)
+	var tp=panel(p,172,26,48,26,ti["color"],10)
+	label(tp,str(ti["label"]),0,0,48,26,14,INK,true,1)
+	var cap_pill=panel(p,230,26,78,26,MINT if owned else "d5d0c4",10)
+	label(cap_pill,"已捕获" if owned else "未捕获",0,0,78,26,13,WHITE if owned else "5c6870",true,1)
+	button(p,"返回图鉴",462,18,128,42,collection.bind(1,0),NAVY,WHITE,16)
+	var frame_box=panel(p,34,78,194,256,"f2eddd" if owned else "eae6dc",20,"7bc4a4" if owned else "cfc8b8",2)
+	var icon:TextureRect=portrait(frame_box,pid,25,22,144)
+	if not owned:
+		icon.material=_get_gray_mat()
+	label(frame_box,"一级基础属性",0,180,194,24,14,"537180",true,1)
+	label(frame_box,"血%d  攻%d  防%d  速%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"]),int(pd["spd"])],8,208,178,28,14,INK,true,1)
+	var info_box=panel(p,246,78,344,256,"f6f1e3",20,"e5d9bc",2)
+	label(info_box,"特性 · "+str(pd["passive_name"]),18,16,308,28,17,"116b63",true,0)
+	var pdesc=Label.new()
+	rect(pdesc,info_box,18,46,308,42)
+	pdesc.text=str(pd["passive_desc"])
+	pdesc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	pdesc.add_theme_font_override("font",font)
+	pdesc.add_theme_font_size_override("font_size",14)
+	pdesc.add_theme_color_override("font_color",Color("466870"))
+	label(info_box,"代表技能",18,98,308,26,16,INK,true,0)
+	var pool_keys:Array=BattleDataRef.pool(pid)
+	var sample_keys:Array=pool_keys.slice(3,7)
+	if pool_keys.size()>9 and str(pool_keys[9]) not in sample_keys:
+		sample_keys[sample_keys.size()-1]=pool_keys[9]
+	for idx in sample_keys.size():
+		var m_key:String=str(sample_keys[idx])
+		var m_arr:Array=BattleDataRef.MOVES[m_key]
+		label(info_box,"· %s（%s）"%[str(m_arr[0]),str(m_arr[5])],18,128+idx*28,308,26,14,"355568",false,0)
+	button(p,"试演切磋",164,364,148,46,game.preview_duel.bind(pid),GOLD,INK,16)
+	if owned:
+		button(p,"查看仓库",330,364,148,46,collection.bind(0,0),MINT,WHITE,16)
+	else:
+		button(p,"返回图鉴",330,364,148,46,collection.bind(1,0),"e3dac4",INK,16)
 
 var hold_serial=0
 func _inspect_down():

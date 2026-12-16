@@ -607,11 +607,90 @@ def build_npc_3_xiaoxiang(root):
         pb.build_object(root)
 
 
+# =============================================================================
+# NPC 4: 小剑 (男) — 剑羽少侠（银蓝短发+红金额带 + 藏青剑士短褂+白内衬 + 红腰带金扣 + 背负长剑鞘）
+# =============================================================================
+def build_npc_4_xiaojian(root):
+    hip_y = 0.62
+    face_y = 1.52
+
+    leg_l = PartBuilder("LegL", pivot=(-0.132, hip_y, 0.0))
+    leg_r = PartBuilder("LegR", pivot=(0.132, hip_y, 0.0))
+    make_leg_pair(leg_l, leg_r, hip_y, "2f364a", "2f364a", "292b3b", "1a1b26", width=0.100, stride_x=0.132)
+    for s, lpb in [(-1, leg_l), (1, leg_r)]:
+        lpb.ellipsoid((s * 0.132, 0.24, 0.0), (0.092, 0.025, 0.092), "ffd45e", u_seg=12, v_seg=6)
+
+    torso = PartBuilder("Torso", pivot=(0.0, 0.94, 0.0))
+    # Crisp white high-collar tunic + tailored indigo-navy swordsman vest with gold accents
+    torso.loft(
+        [(0.0, 0.60, 0.0), (0.0, 0.92, 0.0), (0.0, 1.24, 0.0)],
+        [(0.200, 0.168), (0.220, 0.178), (0.176, 0.148)],
+        ["f4f5f8", "f4f5f8"], segs=20
+    )
+    torso.loft(
+        [(0.0, 0.65, -0.022), (0.0, 0.94, -0.025), (0.0, 1.20, -0.018)],
+        [(0.224, 0.162), (0.244, 0.174), (0.198, 0.142)],
+        ["233c69", "233c69"], segs=20
+    )
+    for s in (-1, 1):
+        torso.loft(
+            [(s * 0.142, 0.66, 0.05), (s * 0.152, 0.95, 0.055), (s * 0.118, 1.20, 0.045)],
+            [(0.080, 0.112), (0.086, 0.122), (0.072, 0.102)],
+            ["233c69", "2b4d85"], segs=14
+        )
+        # Gold-trimmed shoulder guard
+        torso.ellipsoid((s * 0.23, 1.20, 0.0), (0.082, 0.046, 0.115), "ffd252", rot_euler=(0.0, 0.0, -s * 0.28), u_seg=12, v_seg=8)
+    torso.torus((0.0, 1.23, 0.0), 0.132, 0.030, "1c3157", rot_euler=(0.18, 0.0, 0.0), u_seg=16, v_seg=8, arc_angle=pi * 1.45)
+    # Crimson swordsman sash + golden emblem buckle
+    torso.ellipsoid((0.0, 0.65, 0.0), (0.228, 0.052, 0.190), "d63c38", u_seg=18, v_seg=8)
+    torso.ellipsoid((0.0, 0.65, 0.185), (0.052, 0.044, 0.022), "ffd45e", u_seg=10, v_seg=8)
+    torso.loft([(0.0, 1.22, 0.0), (0.0, 1.30, 0.0)], [(0.082, 0.082), (0.076, 0.076)], [SKIN], segs=12)
+
+    # Heroic Sword & Blue-Gold Scabbard slung diagonally across back!
+    torso.loft(
+        [(-0.26, 0.56, -0.20), (-0.08, 0.88, -0.22), (0.14, 1.26, -0.24)],
+        [(0.036, 0.020), (0.042, 0.024), (0.046, 0.026)],
+        ["264b8a", "3873bd"], segs=10
+    )
+    # Hilt crossguard, grip & glowing cyan pommel gem sticking cleanly above right shoulder
+    torso.ellipsoid((0.16, 1.30, -0.245), (0.085, 0.022, 0.032), "ffd45e", rot_euler=(0.0, 0.0, -0.58), u_seg=10, v_seg=6)
+    torso.loft([(0.17, 1.32, -0.245), (0.26, 1.48, -0.255)], [(0.024, 0.024), (0.020, 0.020)], ["d63c38"], segs=8)
+    torso.ellipsoid((0.27, 1.50, -0.258), (0.040, 0.040, 0.040), "74e6ff", u_seg=10, v_seg=6)
+
+    arm_l = PartBuilder("ArmL", pivot=(-0.25, 1.18, 0.0))
+    make_arm(arm_l, -1, (-0.25, 1.18, 0.0), "233c69", "4574ba", pose_dx=0.05, pose_dy=-0.34, pose_dz=0.04, r_scale=1.04)
+
+    arm_r = PartBuilder("ArmR", pivot=(0.25, 1.18, 0.0))
+    make_arm(arm_r, 1, (0.25, 1.18, 0.0), "233c69", "4574ba", pose_dx=0.05, pose_dy=-0.32, pose_dz=0.08, r_scale=1.04)
+
+    head = PartBuilder("Head", pivot=(0.0, 1.30, 0.0))
+    eye_l = PartBuilder("EyeL", pivot=(-0.122, face_y + 0.010, 0.272))
+    eye_r = PartBuilder("EyeR", pivot=(0.122, face_y + 0.010, 0.272))
+    hair_col = "35496e"
+    add_face_features(head, eye_l, eye_r, face_y, hair_col, hair_col, female=False)
+
+    # Cool silver-slate tousled swordsman hair + crimson-gold headband + trailing ribbon
+    head.ellipsoid((0.0, face_y + 0.075, -0.035), (0.348, 0.315, 0.330), hair_col, u_seg=22, v_seg=14)
+    head.ellipsoid((0.0, face_y - 0.08, -0.18), (0.260, 0.130, 0.145), "263654", u_seg=14, v_seg=8)
+    for b_i, ang_y, ang_z, len_y in [(-2, -0.28, 0.38, 0.12), (-1, -0.12, 0.24, 0.135), (0, 0.0, -0.10, 0.14), (1, 0.14, -0.28, 0.12), (2, 0.30, -0.42, 0.105)]:
+        head.ellipsoid((b_i * 0.088, face_y + 0.205, 0.23 - abs(b_i) * 0.025),
+                       (0.066, len_y, 0.068), "486394", rot_euler=(0.46, ang_y, ang_z), u_seg=10, v_seg=8)
+    # Crimson headband + gold crest gem + flowing rear tail ribbon
+    head.torus((0.0, face_y + 0.155, 0.005), 0.334, 0.026, "d63c38", rot_euler=(-0.18, 0.0, 0.0), u_seg=22, v_seg=8, arc_angle=tau)
+    head.ellipsoid((0.0, face_y + 0.185, 0.332), (0.048, 0.034, 0.020), "ffd45e", u_seg=10, v_seg=6)
+    head.loft([(-0.28, face_y + 0.11, -0.16), (-0.40, face_y + 0.04, -0.32), (-0.46, face_y - 0.08, -0.44)],
+              [(0.038, 0.012), (0.045, 0.012), (0.015, 0.008)], ["d63c38", "ff594f"], segs=8)
+
+    for pb in (leg_l, leg_r, torso, arm_l, arm_r, head, eye_l, eye_r):
+        pb.build_object(root)
+
+
 BUILDERS = [
     (0, "npc_0_xiaoying", build_npc_0_xiaoying),
     (1, "npc_1_xiaoqi", build_npc_1_xiaoqi),
     (2, "npc_2_xiaomin", build_npc_2_xiaomin),
     (3, "npc_3_xiaoxiang", build_npc_3_xiaoxiang),
+    (4, "npc_4_xiaojian", build_npc_4_xiaojian),
 ]
 
 

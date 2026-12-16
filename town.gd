@@ -16,9 +16,9 @@ const STOPS=[
 ]
 const LOCALS=[
 	[1,-4.7,6.6,"桃桃兔把一片花瓣送给了你。"],
-	[0,3.2,1.8,"豆芽团正跟着水花摇摆。"],
+	[14,3.2,1.8,"豆芽团正跟着水花摇摆。"],
 	[3,4.07,9.61,"铃羽雀啄了啄铺路石，又唱起歌来。"],
-	[0,-14.3,.44,"温室里的豆芽团在晒太阳。"],
+	[14,-14.3,.44,"温室里的豆芽团在晒太阳。"],
 	[2,-16,13,"泡泡鲸吹出了一串水泡。"],
 	[1,15,16,"桃桃兔正在等水果摊收摊。"],
 	[3,-4.5,-18,"守钟的小家伙对着背街叫了两声。"]
@@ -35,6 +35,8 @@ var jets_batch:MultiMesh
 var lod_clock=0.
 var gate_flags:Node3D
 var small_details=[]
+var rival_trainer:Node3D
+var rival_wolf:Node3D
 
 func register_pet_lod(actor):
 	var body=actor.get_child(1)
@@ -267,6 +269,15 @@ func park(parent,_open_world=false):
 		villager.position=Vector3(entry[0],0,entry[1])
 		villager.rotation.y=entry[2]
 		villager.scale=Vector3.ONE*0.87
+	rival_trainer=npc_char(creatures,4)
+	rival_trainer.position=Vector3(6.4,0.0,12.2)
+	rival_trainer.rotation.y=-2.35
+	rival_trainer.scale=Vector3.ONE*0.87
+	rival_wolf=pet(creatures,15)
+	rival_wolf.position=Vector3(7.75,0.0,11.65)
+	rival_wolf.rotation.y=-2.45
+	rival_wolf.scale=Vector3.ONE*0.95
+	register_pet_lod(rival_wolf)
 	setup_bells(parent)
 	for bell in bells:
 		_merge_costume(bell.get_child(0),"festival_bell",0)
@@ -281,6 +292,8 @@ func animate(time,dt):
 		var pal=residents[i]
 		if walks.is_empty() or walks[i].path.is_empty(): pal.rotation.y=sin(.7*time+i)*.84
 		pal.get_child(1).position.y=.63+.25*maxf(0.,sin(time*2.12+i))
+	if rival_trainer and rival_trainer.is_visible_in_tree():
+		rival_trainer.get_child(1).rotation.x=0.032*sin(time*1.92)
 	for i in jets_batch.visible_instance_count:
 		var f=fmod(jets[i][1]+time*1.63,1.)
 		var pos=jets[i][0]*(1.89+.27*f)+Y*(.87+.791*f*(1.-f))
@@ -753,7 +766,7 @@ func _merge_costume(body,key,first):
 
 # The same accessories appear at the counter and on the dialogue portrait.
 func resident_actor(parent,id):
-	var actor=npc_char(parent,[0,2,3,1,1,2][id])
+	var actor=npc_char(parent,[0,2,3,1,1,2,4][id])
 	var body=actor.get_child(1)
 	if id==5:
 		drum(body,Vector3(0,1.68,0),.455,.46,.055,"592442")

@@ -791,6 +791,18 @@ func update_tags():
 			continue
 		if _place_overhead_tag(tag,p,tag.size.x,placed):
 			tag.modulate=Color("fff4ad") if target_id==k else Color.WHITE
+	if ui.xiaojian_tag:
+		var xnode:Node3D=art.rival_trainer
+		if xnode and near_wb and xnode.is_visible_in_tree():
+			var xp:Vector3=xnode.global_position+Vector3.UP*2.12
+			if hero.position.distance_to(xp)<=18.0 and _place_overhead_tag(ui.xiaojian_tag,xp,ui.xiaojian_tag.size.x,placed):
+				var near_x:=hero.position.distance_to(xnode.global_position)<2.8
+				ui.xiaojian_tag.text=("     小剑 · E" if (near_x and not ui.touch_ui_active) else "     小剑")
+				ui.xiaojian_tag.modulate=Color("ffdf85") if near_x else Color.WHITE
+			else:
+				ui.xiaojian_tag.visible=false
+		else:
+			ui.xiaojian_tag.visible=false
 
 	# Floating overhead signs for NPCs (小莹/小敏/小翔/小奇), visitor pets, doors, market & leisure!
 	var candidates:Array=[]
@@ -839,6 +851,7 @@ var occlusion_time=0.
 var prop_hide_hold:Dictionary={}
 var stop_id=-1
 var visit_pet=-1
+var approach_xiaojian_flag:bool=false
 
 func cell(p):
 	return Vector2i(roundi(p.x*SCALE),roundi(p.z*SCALE))
@@ -1011,6 +1024,7 @@ func clear_intent():
 	target_id=0
 	stop_id=-1
 	visit_pet=-1
+	approach_xiaojian_flag=false
 	explore_target_id=""
 	route.clear()
 	marker.hide()
@@ -1131,6 +1145,15 @@ func navigate(dest:Vector3,silent=false):
 	if not silent: chime(660)
 
 
+func approach_xiaojian():
+	if mode!="island" or not art.rival_trainer: return
+	if hero.position.distance_to(WINDBELL_ORIGIN)>46.0: teleport_to_region("windbell_plains",true)
+	notice=0
+	clear_intent()
+	approach_xiaojian_flag=true
+	navigate(art.rival_trainer.global_position)
+
+
 func approach(k):
 	if mode!="island" or not wild_map.has(k) or not wild_map[k].visible: return
 	notice=0
@@ -1195,6 +1218,15 @@ func click_at(pos,is_hold=false):
 			if pos.distance_to(v)<reach+10:
 				approach(k)
 				return
+		for partner in [art.rival_trainer, art.rival_wolf]:
+			if partner and partner.is_visible_in_tree():
+				var xwp:Vector3=partner.global_position+Vector3.UP*0.85
+				if unobstructed(xwp):
+					var xv:Vector2=camera.unproject_position(xwp)
+					var xreach:float=xv.distance_to(camera.unproject_position(xwp+Vector3.UP*0.85))
+					if pos.distance_to(xv)<xreach+10.0:
+						approach_xiaojian()
+						return
 		if not is_hold and town_click(pos): return
 	var dest=_raycast_world(pos)
 	if dest!=null:
@@ -1257,6 +1289,9 @@ func interact_nearest():
 			if wn and wn.visible and hero.position.distance_to(wn.position)<use_reach:
 				start_duel(k)
 				return
+		if art.rival_trainer and art.rival_trainer.is_visible_in_tree() and hero.position.distance_to(art.rival_trainer.global_position)<2.8:
+			life.pages.xiaojian_talk()
+			return
 		for i in art.residents.size():
 			if hero.position.distance_to(art.residents[i].global_position)<2.8:
 				info(art.LOCALS[i][3],3.4)
@@ -1485,6 +1520,10 @@ func move_hero(dt):
 				start_duel(target_id)
 				return
 		if target_id and route.is_empty(): target_id=0
+		if approach_xiaojian_flag and art.rival_trainer and hero.position.distance_to(art.rival_trainer.global_position)<2.15:
+			clear_intent()
+			life.pages.xiaojian_talk()
+			return
 		if goal>=0 and hero.position.distance_to(goal_position(goal))<1.15:
 			collect()
 		if explore_target_id!="" and hero.position.distance_to(explore.get_point_pos(explore_target_id))<2.6:
@@ -1496,9 +1535,23 @@ func move_hero(dt):
 		if route.is_empty(): marker.hide()
 		wave+=dt*(14.0 if in_clearing else 17.0)
 		marker.scale=Vector3.ONE*(1+0.144*sin(elapsed*6.0))
+	if on_clearing_arrive_shift(): pass
 	art.stride(hero,wave,moving,elapsed)
 	if not leisure.active or not leisure.playing: life.follow(dt,moving)
 	leisure.tick(dt)
+
+
+func on_clearing_arrive_shift()->bool:
+	if growth.shift>=0 and hero.position.distance_to(wb_world(art.STOPS[growth.shift][1]))<2.0:
+		var spot_name:String=art.STOPS[growth.shift][0]
+		growth.shift=-1
+		life.journal.gold+=35
+		save_game()
+		chime(784)
+		info("到达「%s」，完成跑腿 · 工钱 +35 金币"%spot_name,3.0)
+		clear_intent()
+		return true
+	return false
 
 
 func book():

@@ -256,80 +256,141 @@ def export_pet(root_name: str, parts: list, filename: str):
 
 
 # ==============================================================================
-# PET 0: 豆芽团 (Grass) — Forest Sprout Sprite with Leaf Cape & Twin Sprouts
+# PET 0: 王奇奇 (Light) — Dimo-Inspired Cute Star-Cat Exclusive Companion
 # ==============================================================================
 def build_pet_0():
     clear_scene()
-    MINT = "7be69e"
-    MINT_L = "a8f5be"
-    CREAM = "fff6dc"
-    LEAF_D = "1f8a60"
-    LEAF_M = "36b874"
-    LEAF_L = "76db68"
-    GOLD = "ffcb47"
-    BLUSH = "ff948e"
-    IRIS = "2e6b58"
+    WHITE = "fffbf0"
+    CREAM = "fff2d4"
+    SKY = "4ca2ff"
+    ROYAL = "2764d4"
+    GOLD = "ffd24c"
+    STAR_HI = "fff7ba"
+    PINK = "ff9eb8"
+    BLUSH = "ff8ea6"
+    IRIS = "2e7df0"
+    LINE = "5e404a"
 
-    torso = PartBuilder("Torso", (0.0, -0.05, 0.0))
-    # Pear-shaped plump lower body + cream belly apron
-    torso.ellipsoid((0.0, -0.14, 0.0), (0.37, 0.34, 0.34), MINT, taper_y=0.22, flatten_bottom=0.14, u_seg=22, v_seg=14)
-    torso.ellipsoid((0.0, -0.17, 0.14), (0.26, 0.25, 0.22), CREAM, taper_y=0.15, u_seg=18, v_seg=12)
-    # Layered scalloped leaf cape hugging the shoulders (10 curved leaves)
+    torso = PartBuilder("Torso", (0.0, -0.08, 0.0))
+    # Chubby huggable kitten body + soft cream chest/belly fluff
+    torso.ellipsoid((0.0, -0.18, 0.0), (0.30, 0.30, 0.28), WHITE, taper_y=0.20, flatten_bottom=0.14, u_seg=22, v_seg=14)
+    torso.ellipsoid((0.0, -0.20, 0.12), (0.205, 0.225, 0.19), CREAM, taper_y=0.16, u_seg=18, v_seg=12)
+    # Dimo-style scalloped blue-and-gold starlight collar capelet around neck/shoulders
     for i in range(10):
-        a = tau * i / 10.0 + 0.18
-        bx, bz = sin(a) * 0.24, cos(a) * 0.24
-        tx, tz = sin(a) * 0.50, cos(a) * 0.48
-        torso.leaf_blade((bx, 0.04, bz), (tx, -0.16, tz), 0.145, 0.032, LEAF_D if i % 2 else LEAF_M, LEAF_L, curl=0.22)
-    # Golden seed-star brooch at chest collar
-    torso.ellipsoid((0.0, 0.01, 0.32), (0.075, 0.075, 0.045), GOLD, u_seg=12, v_seg=8)
+        a = tau * i / 10.0 + 0.15
+        bx, bz = sin(a) * 0.20, cos(a) * 0.19
+        tx, tz = sin(a) * 0.41, cos(a) * 0.39
+        torso.leaf_blade((bx, 0.03, bz), (tx, -0.14, tz), 0.125, 0.030, SKY if i % 2 == 0 else ROYAL, GOLD, curl=0.20)
+    # Golden neck ring + front chest cat-bell & star gem
+    for i in range(14):
+        a = tau * i / 14.0
+        torso.ellipsoid((sin(a) * 0.22, 0.04, cos(a) * 0.20), (0.048, 0.032, 0.048), GOLD, u_seg=8, v_seg=6)
+    torso.ellipsoid((0.0, -0.01, 0.285), (0.068, 0.068, 0.055), GOLD, u_seg=14, v_seg=10)
+    torso.ellipsoid((0.0, -0.01, 0.325), (0.036, 0.036, 0.025), STAR_HI, u_seg=10, v_seg=8)
 
-    # Distinct cute expressive Head perched slightly forward
-    head = PartBuilder("Head", (0.0, 0.26, 0.02))
-    head.ellipsoid((0.0, 0.30, 0.02), (0.40, 0.33, 0.36), MINT, taper_y=0.08, u_seg=24, v_seg=16)
-    head.ellipsoid((0.0, 0.23, 0.16), (0.31, 0.21, 0.23), MINT_L, u_seg=18, v_seg=12)
-    # Rosy cheeks + cute tiny smile
+    # Wide adorable Kitty Head with fluffy cheek tufts, Dimo brow tuft & forehead 4-point star
+    head = PartBuilder("Head", (0.0, 0.28, 0.02))
+    head.ellipsoid((0.0, 0.30, 0.02), (0.405, 0.325, 0.355), WHITE, taper_y=0.07, u_seg=24, v_seg=16)
+    # Fluffy kitty cheek tufts framing face cleanly
     for s in [-1, 1]:
-        head.ellipsoid((0.22 * s, 0.21, 0.31), (0.068, 0.038, 0.026), BLUSH, (0.0, s * 0.35, 0.0), 12, 8)
-    head.ellipsoid((0.0, 0.19, 0.365), (0.046, 0.022, 0.018), "6e414d", u_seg=10, v_seg=6)
+        head.ellipsoid((0.355 * s, 0.215, 0.045), (0.115, 0.088, 0.115), WHITE, (0.0, s * 0.2, -s * 0.28), 12, 8)
+        head.ellipsoid((0.385 * s, 0.275, -0.01), (0.085, 0.068, 0.092), WHITE, (0.0, s * 0.2, -s * 0.12), 10, 8)
+        head.ellipsoid((0.225 * s, 0.205, 0.312), (0.068, 0.036, 0.025), BLUSH, (0.0, s * 0.34, 0.0), 12, 8)
+        # Dainty sculpted kitty whiskers on each cheek
+        for wi, wy in enumerate([0.23, 0.195]):
+            head.loft(
+                [(0.28 * s, wy, 0.24), (0.39 * s, wy - 0.012 * wi, 0.20), (0.47 * s, wy - 0.025 * wi, 0.16)],
+                [(0.011, 0.011), (0.008, 0.008), (0.003, 0.003)],
+                SKY, segs=6
+            )
+    # Soft cream kitty muzzle, upper-lip ':3' puffs, pink cat nose & tiny smile
+    head.ellipsoid((0.0, 0.215, 0.285), (0.165, 0.102, 0.112), CREAM, u_seg=16, v_seg=10)
+    for s in [-1, 1]:
+        head.ellipsoid((0.052 * s, 0.205, 0.370), (0.055, 0.042, 0.036), WHITE, u_seg=10, v_seg=8)
+    head.ellipsoid((0.0, 0.240, 0.388), (0.034, 0.022, 0.022), PINK, u_seg=10, v_seg=6)
+    head.ellipsoid((0.0, 0.176, 0.376), (0.032, 0.020, 0.018), LINE, u_seg=8, v_seg=6)
+    # Dimo sky-blue forehead hair tufts + luminous 4-point star gem
+    head.leaf_blade((0.0, 0.56, 0.12), (0.0, 0.42, 0.35), 0.115, 0.036, SKY, ROYAL, curl=0.24)
+    head.leaf_blade((-0.07, 0.55, 0.11), (-0.16, 0.44, 0.31), 0.082, 0.028, SKY, WHITE, curl=0.22)
+    head.leaf_blade((0.07, 0.55, 0.11), (0.16, 0.44, 0.31), 0.082, 0.028, SKY, WHITE, curl=0.22)
+    # 4-point golden star emblem on brow
+    head.ellipsoid((0.0, 0.445, 0.345), (0.072, 0.024, 0.026), GOLD, u_seg=10, v_seg=6)
+    head.ellipsoid((0.0, 0.445, 0.345), (0.024, 0.078, 0.026), GOLD, u_seg=10, v_seg=6)
+    head.ellipsoid((0.0, 0.445, 0.358), (0.028, 0.028, 0.020), STAR_HI, u_seg=8, v_seg=6)
 
-    # Articulated Twin Sprout Crown + Golden Dewdrop Bud
-    sprout = PartBuilder("SproutTop", (0.0, 0.61, 0.02))
-    sprout.loft([(0.0, 0.60, 0.02), (0.0, 0.72, 0.01), (0.0, 0.80, -0.02)], [(0.045, 0.045), (0.035, 0.035), (0.028, 0.028)], LEAF_D, segs=10)
-    sprout.leaf_blade((0.0, 0.77, -0.01), (-0.36, 0.96, 0.05), 0.155, 0.035, LEAF_M, LEAF_L, curl=0.28)
-    sprout.leaf_blade((0.0, 0.77, -0.01), (0.36, 0.94, 0.06), 0.155, 0.035, LEAF_M, LEAF_L, curl=0.26)
-    # Little cream flower blossom tucked at sprout base
-    for i in range(5):
-        a = tau * i / 5.0
-        sprout.ellipsoid((-0.14 + cos(a) * 0.065, 0.64, 0.12 + sin(a) * 0.065), (0.052, 0.026, 0.052), "fff5d1", (0.25, 0.0, 0.2), 10, 6)
-    sprout.ellipsoid((-0.14, 0.655, 0.12), (0.042, 0.042, 0.042), GOLD, u_seg=10, v_seg=6)
+    # Tall Dimo-Cat Upright Ears with royal-blue tips, pastel pink inner pads & golden ear-ring cuffs
+    ears = []
+    for s, nm in [(-1, "EarL"), (1, "EarR")]:
+        ear = PartBuilder(nm, (0.21 * s, 0.50, -0.01))
+        ear.loft(
+            [(0.20 * s, 0.50, -0.01), (0.26 * s, 0.65, 0.00), (0.33 * s, 0.81, 0.015), (0.39 * s, 0.96, 0.03)],
+            [(0.125, 0.095), (0.115, 0.085), (0.076, 0.056), (0.016, 0.014)],
+            [WHITE, WHITE, SKY, ROYAL], segs=12
+        )
+        # Soft pink kitty inner ear pad placed cleanly on front ear surface
+        ear.loft(
+            [(0.22 * s, 0.54, 0.088), (0.28 * s, 0.67, 0.082), (0.34 * s, 0.80, 0.068)],
+            [(0.068, 0.022), (0.052, 0.018), (0.018, 0.010)],
+            PINK, segs=8
+        )
+        # Golden starlight cuff near ear midpoint
+        ear.ellipsoid((0.285 * s, 0.70, 0.005), (0.118, 0.036, 0.092), GOLD, (0.0, 0.0, -s * 0.25), 14, 8)
+        ears.append(ear)
 
-    # Eyes (independent pivots for crisp blinking!)
-    eye_l = PartBuilder("EyeL", (-0.155, 0.295, 0.34))
-    add_anime_eye(eye_l, -1, (-0.155, 0.295, 0.34), scale=1.02, iris_col=IRIS)
-    eye_r = PartBuilder("EyeR", (0.155, 0.295, 0.34))
-    add_anime_eye(eye_r, 1, (0.155, 0.295, 0.34), scale=1.02, iris_col=IRIS)
+    # Big luminous Sapphire Kitty Eyes (independent pivots for blinking!)
+    eye_l = PartBuilder("EyeL", (-0.152, 0.295, 0.332))
+    add_anime_eye(eye_l, -1, (-0.152, 0.295, 0.332), scale=1.14, iris_col=IRIS)
+    eye_r = PartBuilder("EyeR", (0.152, 0.295, 0.332))
+    add_anime_eye(eye_r, 1, (0.152, 0.295, 0.332), scale=1.14, iris_col=IRIS)
 
-    # Articulated leafy arms & sturdy stubby boots
-    arm_l = PartBuilder("ArmL", (-0.34, -0.05, 0.04))
-    arm_l.loft([(-0.33, -0.05, 0.04), (-0.47, -0.14, 0.09), (-0.53, -0.20, 0.13)], [(0.09, 0.08), (0.085, 0.075), (0.06, 0.055)], MINT, segs=10)
-    arm_r = PartBuilder("ArmR", (0.34, -0.05, 0.04))
-    arm_r.loft([(0.33, -0.05, 0.04), (0.47, -0.14, 0.09), (0.53, -0.20, 0.13)], [(0.09, 0.08), (0.085, 0.075), (0.06, 0.055)], MINT, segs=10)
+    # Continuous smooth Floating Golden Star Halo above the head crown!
+    star_halo = PartBuilder("StarHalo", (0.0, 0.90, -0.02))
+    halo_pts = []
+    halo_r = []
+    halo_cols = []
+    for i in range(25):
+        a = tau * i / 24.0
+        halo_pts.append((cos(a) * 0.195, 0.90, -0.02 + sin(a) * 0.175))
+        halo_r.append((0.022, 0.022))
+        halo_cols.append(GOLD if i % 6 else STAR_HI)
+    star_halo.loft(halo_pts, halo_r, halo_cols, segs=8, cap_start=False, cap_end=False)
+    for k in range(4):
+        a = tau * k / 4.0
+        star_halo.ellipsoid((cos(a) * 0.195, 0.90, -0.02 + sin(a) * 0.175), (0.036, 0.036, 0.036), STAR_HI, u_seg=10, v_seg=6)
 
-    foot_l = PartBuilder("FootL", (-0.18, -0.44, 0.04))
-    foot_l.ellipsoid((-0.18, -0.48, 0.07), (0.125, 0.105, 0.165), LEAF_D, flatten_bottom=0.30, u_seg=14, v_seg=10)
-    foot_r = PartBuilder("FootR", (0.18, -0.44, 0.04))
-    foot_r.ellipsoid((0.18, -0.48, 0.07), (0.125, 0.105, 0.165), LEAF_D, flatten_bottom=0.30, u_seg=14, v_seg=10)
+    # Cute Kitty Paws (arms with blue cuffs & subtle palm paw-pads tucked gracefully underneath!)
+    arm_l = PartBuilder("ArmL", (-0.27, -0.04, 0.05))
+    arm_l.loft([(-0.26, -0.04, 0.05), (-0.39, -0.11, 0.11), (-0.45, -0.17, 0.16)], [(0.082, 0.078), (0.076, 0.072), (0.062, 0.058)], [SKY, WHITE, WHITE], segs=10)
+    arm_l.ellipsoid((-0.44, -0.205, 0.165), (0.036, 0.022, 0.030), PINK, u_seg=8, v_seg=6)
+    arm_r = PartBuilder("ArmR", (0.27, -0.04, 0.05))
+    arm_r.loft([(0.26, -0.04, 0.05), (0.39, -0.11, 0.11), (0.45, -0.17, 0.16)], [(0.082, 0.078), (0.076, 0.072), (0.062, 0.058)], [SKY, WHITE, WHITE], segs=10)
+    arm_r.ellipsoid((0.44, -0.205, 0.165), (0.036, 0.022, 0.030), PINK, u_seg=8, v_seg=6)
 
-    # Curling vine tail with mini glowing leaf tip
-    tail = PartBuilder("Tail", (0.0, -0.26, -0.31))
+    # Rounded standing Kitty Paw Feet with sky-blue ankle bands & cute pink toe beans (resting at y=-0.56)
+    foot_l = PartBuilder("FootL", (-0.155, -0.44, 0.03))
+    foot_l.ellipsoid((-0.155, -0.495, 0.055), (0.110, 0.095, 0.145), WHITE, flatten_bottom=0.28, u_seg=14, v_seg=10)
+    foot_l.ellipsoid((-0.155, -0.445, 0.04), (0.088, 0.032, 0.092), SKY, u_seg=12, v_seg=8)
+    for ti, tx in enumerate([-0.042, 0.0, 0.042]):
+        foot_l.ellipsoid((-0.155 + tx, -0.525, 0.175 - abs(ti - 1) * 0.015), (0.022, 0.022, 0.022), PINK, u_seg=8, v_seg=6)
+
+    foot_r = PartBuilder("FootR", (0.155, -0.44, 0.03))
+    foot_r.ellipsoid((0.155, -0.495, 0.055), (0.110, 0.095, 0.145), WHITE, flatten_bottom=0.28, u_seg=14, v_seg=10)
+    foot_r.ellipsoid((0.155, -0.445, 0.04), (0.088, 0.032, 0.092), SKY, u_seg=12, v_seg=8)
+    for ti, tx in enumerate([-0.042, 0.0, 0.042]):
+        foot_r.ellipsoid((0.155 + tx, -0.525, 0.175 - abs(ti - 1) * 0.015), (0.022, 0.022, 0.022), PINK, u_seg=8, v_seg=6)
+
+    # Sweeping S-curved Fluffy Kitty Tail tipped with a glowing Golden Star Orb
+    tail = PartBuilder("Tail", (0.0, -0.24, -0.24))
     tail.loft(
-        [(0.0, -0.26, -0.30), (0.0, -0.24, -0.46), (0.04, -0.13, -0.58), (0.07, -0.01, -0.54)],
-        [(0.055, 0.055), (0.042, 0.042), (0.032, 0.032), (0.022, 0.022)],
-        LEAF_M, segs=8
+        [(0.0, -0.24, -0.24), (0.0, -0.22, -0.42), (0.04, -0.08, -0.56), (0.09, 0.14, -0.58), (0.11, 0.34, -0.48)],
+        [(0.072, 0.072), (0.068, 0.068), (0.078, 0.078), (0.072, 0.072), (0.058, 0.058)],
+        [WHITE, WHITE, SKY, ROYAL, GOLD], segs=12
     )
-    tail.leaf_blade((0.07, -0.02, -0.54), (0.13, 0.15, -0.60), 0.095, 0.022, LEAF_L, GOLD, curl=0.22)
+    tail.ellipsoid((0.11, 0.37, -0.46), (0.088, 0.088, 0.088), GOLD, u_seg=12, v_seg=10)
+    tail.ellipsoid((0.11, 0.37, -0.46), (0.115, 0.042, 0.042), STAR_HI, u_seg=8, v_seg=6)
+    tail.ellipsoid((0.11, 0.37, -0.46), (0.042, 0.115, 0.042), STAR_HI, u_seg=8, v_seg=6)
 
-    export_pet("Pet0_Sprout", [torso, head, sprout, eye_l, eye_r, arm_l, arm_r, foot_l, foot_r, tail], "pet_0.glb")
+    export_pet("Pet0_WangQiqi", [torso, head, ears[0], ears[1], eye_l, eye_r, star_halo, arm_l, arm_r, foot_l, foot_r, tail], "pet_0.glb")
 
 
 # ==============================================================================

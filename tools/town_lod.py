@@ -35,7 +35,7 @@ def simplify(folder, name, suffix, limit):
         use_selection=True,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_materials='NONE')
     print('LOD',name,len(obj.data.loop_triangles))
 
-for index in range(8):
+for index in [0,1,2,3,4,5,6,7,15]:
     simplify('pets',f'pet_{index}','_far',1350)
 for name,limit in dict(clock=4200,gate=3600,market=3000,market_tea=2600,lantern=700,pond_shore=2600,
                        fountain=3400,bench=360,mill=5200,crest_0=950,crest_1=950,crest_2=950).items():

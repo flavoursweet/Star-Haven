@@ -1,3 +1,48 @@
+# Antigravity → Codex 交接更新 · 第四版优化版
+
+2026-12-16 ｜ 本地工程 `D:\洛克王国\Windbell02` ｜ 分支 `main` ｜ 提交命名：`第四版优化版`（接续 `8a41fdb 第四版优化`）
+
+请从本次 `第四版优化版` 提交接手后续开发（可用 `git log -1 --oneline --grep=第四版优化版` 与 `git diff --stat 8a41fdb HEAD` 查看完整变更）。原 Codex 6A–6D 及更早交接记录保留在下方。
+
+## 一、本轮新增与改动汇总
+
+1. **主角专属星灵「王奇奇」（`kind = 0`）与城镇绿色豆芽团迁号（`14`）**
+   - `tools/make_pets.py`、`tools/town_lod.py`、`tools/visitor_portraits.gd`、`assets/models/pets/pet_0.glb` / `pet_0_far.glb`、`assets/portraits/spirit_0.png`：主角专属星灵正式实装为 **「王奇奇」**（参考迪莫造型的白/蓝/金星光小猫，光系 `light`）。
+   - 原城镇草坪野生绿色豆芽团模型迁移为 `assets/models/pets/pet_14.glb` / `pet_14_far.glb`（配套 `.import`），与主角专属 `0` 分离。
+   - `core/battle_data.gd`、`core/battle_engine.gd`、`world/battle_stage.gd`、`tools/test_growth5.gd`：新增 `light` 属性、`王奇奇` 数值与专属技能 **`星喵光弹`**（`bud`，威力 `150` · 吸血 · 特效 `starlight_meow`），保留旧存档兼容与初始锁定。
+
+2. **新角色「小剑」与专属星灵「剑羽狼」（`kind = 15`）**
+   - `tools/make_npcs.py`、`assets/models/npcs/npc_4.glb`：新增剑羽少侠 **小剑** 模型并放置于风铃小镇广场东侧（头顶悬浮牌与交互触发）。
+   - `tools/make_extra_pets.py`、`tools/town_lod.py`、`tools/visitor_portraits.gd`、`assets/models/pets/pet_15.glb` / `pet_15_far.glb`、`assets/portraits/spirit_15.png`：新增专属星灵 **「剑羽狼」**（`kind = 15`，剑系 `blade`，Lv.10）。
+   - `core/battle_data.gd`、`core/battle_engine.gd`、`world/battle_stage.gd`、`town.gd`、`festival.gd`、`island.gd`：配置被动「剑心澄明」与专属技能 **`苍羽剑舞`**（`sword_plume`，威力 `165` · 破防 · 特效 `sword_feather_slash`），支持在城镇与小剑对话切磋（`preview_duel(15)`）。
+
+3. **自由探索改造（去导览 / 去自动寻路 / 纯图标背包）**
+   - `ui.gd`、`ui/town_pages.gd`、`island.gd`：移除「小镇导览」与左上角「主线」条，取消 NPC 对话中的目的地自动寻路引导按钮（保留自由探索对话提示），清理旧导览与主线入口。
+   - `ui/town_pages.gd`：「旅行背包 → 随身行囊」改为基于 `ui/item_icons.gd` 的可视化道具图标网格展示（药水、星灵球、经验果、技能书、体验券），点击图标查看用途说明或直接使用经验果/技能书。
+
+4. **HUD 布局调整与「星灵仓库 / 星灵图鉴」重构**
+   - **HUD 按钮互换**：`ui/town_pages.gd` 将「旅行背包」移至右上角 `(995, 25)` 紧邻「星灵仓库」；`ui.gd` 将右上按钮更名为「星灵仓库」，将 `mute`（「音效 开/关」）移至左上角「风铃小镇」信息框下方 `(26, 130)`。
+   - **「星灵仓库」默认视图**（`ui.gd` `collection(0)`、`ui/training.gd`）：点击「星灵仓库」默认直接展示已拥有的个体星灵（出战队伍优先，其次仓库，6 只/页支持翻页），用大号 **`Lv.%d`** 徽章突出等级，附带「首发 / 出战 / 仓库」状态与「管理详情」入口；`ui/training.gd` 列表标题同步统一为「星灵仓库」。
+   - **统一极简「星灵图鉴」**（`ui.gd` `collection(1)` 与 `codex_detail(pid)`）：取消「风铃初始 / 群岛生态 / 专属搭档」分区标签，所有星灵（`BattleDataRef.ROSTER_IDS` 共 11 只）以统一星灵姿态在 4×3 网格内仅展示**图片 + 名字**；未捕获星灵使用 CanvasItem 灰度着色器渲染为**黑白**；点击任意卡片进入详情弹窗查看属性、特性、代表技能与「试演切磋」。
+
+## 二、已验证结果（提交前最新实测）
+
+- **自动化回归测试（最后一次代码修改后全部通过，0 失败）**：
+  - `res://tools/test_world5.gd`：`CHECKS 269 FAILED 0`
+  - `res://tools/test_town_life.gd`：`TOWN_LIFE 37 FAILED 0`
+  - `res://tools/test_regions.gd`：`REGIONS 77 FAILED 0`
+  - `res://tools/test_growth5.gd`：`GROWTH 193 FAILED 0`
+  - `res://tools/test_story6.gd`：`STORY 32 FAILED 0`
+- **OpenGL 3.3 桌面实机渲染与 UI 验证**：
+  - 验证 HUD 位置互换、星灵仓库等级徽章、统一星灵图鉴（未捕获黑白 + 点击详情），确认无报错与遮挡；桌面主窗口启动并正常退出（退出码 `0`）。
+
+## 三、Codex 接手注意
+
+- `core/battle_data.gd` 中的 `ROSTER_IDS = [0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 15]` 已含王奇奇（`0`）与剑羽狼（`15`），`14` 保留给城镇草坪豆芽团占位模型，新增星灵请继续避开 `0..15` 已用编号。
+- 原 6E–6H 后续剧情、正式数值平衡、Web 导出与手机真机触控适配尚未开始；如需调整 `ui.gd` 中图鉴/仓库调用契约，注意保持 `game.book()` / `game.close_book()` 与 `game.training.roster()` 的兼容（`test_world5.gd` 与 `test_growth5.gd` 依赖）。
+
+---
+
 # Codex → Antigravity 交接更新 · 第四版优化（6A–6D）
 
 本轮提交名为「第四版优化」，在 main 的 c106db7 第五版之后。请用 `git log -1 --oneline --grep=第四版优化` 定位，勿回退到 fabf9af。详情见 [第六阶段记录](docs/phase6.md)。

@@ -583,6 +583,125 @@ func play_skill_animation(art, side: String, skill_id: String, element: String, 
 			tw.tween_callback(orb.queue_free)
 		return 0.56
 
+	if skill_id == "sword_feather_slash":
+		# 剑羽狼专属「苍羽剑舞」：幻化 6 枚苍蓝冰晶剑羽横空破斩 + 交叉十字斩击波！
+		_spawn_shockwave(src + Vector3(0.0, 0.25, 0.0), "72e4ff", 0.35, 2.55, 0.45, false)
+		var blade_mesh := BoxMesh.new()
+		blade_mesh.size = Vector3(1.15, 0.08, 0.22)
+		var bmat_a := _make_fx_mat("74e6ff", 0.96, 2.2)
+		var bmat_b := _make_fx_mat("fff09e", 0.96, 1.8)
+		for j in 6:
+			var bl := MeshInstance3D.new()
+			bl.mesh = blade_mesh
+			bl.material_override = bmat_a if j < 5 else bmat_b
+			bl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var off_y := 0.85 + absf(float(j) - 2.5) * 0.28
+			var off_z := (float(j) - 2.5) * 0.52
+			bl.position = src + Vector3(fwd_sign * 0.55, off_y, off_z * 0.45)
+			bl.rotation = Vector3(0.0, -off_z * 0.16, fwd_sign * 0.15)
+			root.add_child(bl)
+			var mid_p := src.lerp(dst, 0.46) + Vector3(0.0, off_y + 0.38, off_z)
+			var tw: Tween = bl.create_tween()
+			tw.tween_interval(j * 0.048)
+			tw.tween_property(bl, "position", mid_p, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(bl, "rotation:x", TAU, 0.36)
+			tw.tween_property(bl, "position", dst + Vector3(0.0, 0.92, 0.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(bl.queue_free)
+		# Crisp cross-slash burst at target on impact
+		for ang in [0.65, -0.65]:
+			var sl := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(0.12, 2.45, 0.14)
+			sl.mesh = sm
+			sl.material_override = bmat_a
+			sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sl.position = dst + Vector3(0.0, 1.0, 0.0)
+			sl.rotation.z = ang
+			sl.scale = Vector3(1.0, 0.05, 1.0)
+			root.add_child(sl)
+			var stw: Tween = sl.create_tween()
+			stw.tween_interval(0.42)
+			stw.tween_property(sl, "scale", Vector3(1.2, 1.15, 1.2), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			stw.tween_property(sl, "scale", Vector3(0.02, 1.35, 0.02), 0.22)
+			stw.tween_callback(sl.queue_free)
+		return 0.54
+
+	if element == "blade":
+		var b_mesh := BoxMesh.new()
+		b_mesh.size = Vector3(0.92, 0.07, 0.18)
+		var b_mat := _make_fx_mat("88ebff", 0.94, 1.9)
+		for j in 6:
+			var s_m := MeshInstance3D.new()
+			s_m.mesh = b_mesh
+			s_m.material_override = b_mat
+			s_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var oz := (float(j) - 2.5) * 0.45
+			s_m.position = src + Vector3(fwd_sign * 0.55, 0.90 + float(j % 2) * 0.35, oz * 0.35)
+			root.add_child(s_m)
+			var tw: Tween = s_m.create_tween()
+			tw.tween_interval(j * 0.045)
+			tw.tween_property(s_m, "position", dst + Vector3(0.0, 0.95, 0.0), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(s_m, "rotation:x", TAU, 0.34)
+			tw.tween_callback(s_m.queue_free)
+		return 0.52
+
+	# -------------------------------------------------------------------------
+	# E0. LIGHT / WANG QIQI EXCLUSIVE — Starlight Meow Cannon & Radiant Starbeams
+	# -------------------------------------------------------------------------
+	if skill_id == "starlight_meow":
+		# 王奇奇专属「星喵光弹」：金色喵星光环升空，5 枚大颗璀璨星芒弹跨场连轰并带回血星尘！
+		_spawn_shockwave(src + Vector3(0.0, 0.25, 0.0), "ffd863", 0.35, 2.45, 0.45, false)
+		_spawn_shockwave(src + Vector3(fwd_sign * 0.5, 1.05, 0.0), "fff4a8", 0.25, 1.90, 0.42, true)
+		var star_mat := _make_fx_mat("ffd859", 0.98, 2.2)
+		var core_sp := SphereMesh.new()
+		core_sp.radius = 0.22
+		core_sp.height = 0.44
+		core_sp.radial_segments = 12
+		core_sp.rings = 8
+		for j in 5:
+			var star_holder := Node3D.new()
+			var ang := (float(j) - 2.0) * 0.48
+			star_holder.position = src + Vector3(fwd_sign * 0.55, 0.98 + absf(ang) * 0.22, ang * 0.65)
+			root.add_child(star_holder)
+			var orb_m := MeshInstance3D.new()
+			orb_m.mesh = core_sp
+			orb_m.material_override = star_mat
+			orb_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			star_holder.add_child(orb_m)
+			art.star(star_holder, Vector3.ZERO, 0.34, "!fff6aa" if j % 2 == 0 else "!ffadd4")
+			var mid_p := src.lerp(dst, 0.52) + Vector3(0.0, 1.48 - absf(ang) * 0.18, ang * 1.35)
+			var tw: Tween = star_holder.create_tween()
+			tw.tween_interval(j * 0.055)
+			tw.tween_property(star_holder, "position", mid_p, 0.24).set_trans(Tween.TRANS_SINE)
+			tw.parallel().tween_property(star_holder, "rotation:z", TAU * 1.5, 0.46)
+			tw.parallel().tween_property(star_holder, "rotation:y", TAU, 0.46)
+			tw.tween_property(star_holder, "position", dst + Vector3(0.0, 0.95, 0.0), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(star_holder.queue_free)
+		# Golden healing star motes drifting back from target to 王奇奇!
+		for j in 8:
+			var a := j * TAU / 8.0
+			var mote: Node3D = art.star(root, dst + Vector3(cos(a) * 0.75, 0.85, sin(a) * 0.75), 0.15, "!ffe97a")
+			mote.scale = Vector3.ONE * 0.05
+			var mtw: Tween = mote.create_tween()
+			mtw.tween_interval(0.38 + j * 0.03)
+			mtw.tween_property(mote, "scale", Vector3.ONE, 0.08)
+			mtw.tween_property(mote, "position", src + Vector3(0.0, 0.95, 0.0), 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+			mtw.tween_callback(mote.queue_free)
+		return 0.56
+
+	if element == "light":
+		for j in 9:
+			var a := (float(j) - 4.0) * 0.28
+			var st: Node3D = art.star(root, src + Vector3(fwd_sign * 0.5, 0.92, a * 0.4), 0.22 if heavy else 0.17, "!fff099" if j % 2 == 0 else "!a8deff")
+			var mid_p := src.lerp(dst, 0.5) + Vector3(0.0, 1.35 + sin(j * 1.3) * 0.35, a * 0.9)
+			var tw: Tween = st.create_tween()
+			tw.tween_interval(j * 0.04)
+			tw.tween_property(st, "position", mid_p, 0.22).set_trans(Tween.TRANS_SINE)
+			tw.parallel().tween_property(st, "rotation:z", TAU, 0.44)
+			tw.tween_property(st, "position", dst + Vector3(0.0, 0.95, 0.0), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(st.queue_free)
+		return 0.54
+
 	# -------------------------------------------------------------------------
 	# E. FIRE SKILLS — Sky-Summoned Star Meteor & Blazing Flame Feather Volley
 	# -------------------------------------------------------------------------
