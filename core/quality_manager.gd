@@ -11,15 +11,15 @@ const PRESETS := {
 	Tier.LOW: {
 		"label": "低",
 		"msaa": Viewport.MSAA_DISABLED,
-		"render_scale": 0.85,
+		"render_scale": 0.80,
 		"shadow_enabled": false,
 		"shadow_distance": 24.0,
 		"shadow_blur": 1.0,
 		"glow_enabled": false,
-		"fog_end_scale": 0.72,
-		"chunk_radius": 2,
-		"grass_density": 0.45,
-		"lod_bias": 1.5,
+		"fog_end_scale": 0.68,
+		"chunk_radius": 1,
+		"grass_density": 0.25,
+		"lod_bias": 1.8,
 	},
 	Tier.MEDIUM: {
 		"label": "中",
@@ -53,7 +53,9 @@ var current_tier: int = Tier.MEDIUM
 
 
 func get_default_tier() -> int:
-	if OS.has_feature("web") or OS.has_feature("mobile"):
+	if OS.has_feature("mobile") or (OS.has_feature("web") and DisplayServer.is_touchscreen_available()):
+		return Tier.LOW
+	if OS.has_feature("web"):
 		return Tier.MEDIUM
 	return Tier.HIGH
 

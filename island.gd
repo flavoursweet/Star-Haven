@@ -22,6 +22,7 @@ var env=Environment.new()
 var sun=DirectionalLight3D.new()
 var sky_mat=ShaderMaterial.new()
 var art=Art.new()
+var life=preload("res://world/town_life.gd").new()
 var ui=HUD.new()
 var quality=QualityMgr.new()
 var registry=Registry.new()
@@ -40,9 +41,12 @@ var arena:Node3D
 var marker:Node3D
 var elapsed=0.0
 var wave=0.0
-var orbit=.066
-var pitch=.096
-var zoom=8.07
+const DEFAULT_ORBIT=0.066
+const DEFAULT_PITCH=0.36
+const DEFAULT_ZOOM=11.4
+var orbit=DEFAULT_ORBIT
+var pitch=DEFAULT_PITCH
+var zoom=DEFAULT_ZOOM
 var focus=Vector3.ZERO
 var route=[]
 var target_id=0
@@ -71,6 +75,7 @@ var rival:Node3D
 var grid=AStarGrid2D.new()
 var current_region_id="windbell_plains"
 var region_check_timer=0.0
+var fps_ui_timer=0.0
 var on_sky_realm=false
 var explore_target_id=""
 var saved_explore=[]
@@ -100,8 +105,7 @@ func _ready():
 	register_world_entities()
 	explore.build(self,registry,saved_explore)
 	build_grid()
-	hero=art.explorer(self)
-	art.batch_costume(hero,"main",true)
+	hero=art.ranger(self)
 	hero.position=wb_world(Vector3(-1.42,0,10.58))
 	hero.position.y=sample_stand_y(hero.position.x,hero.position.z)
 	hero.rotation.y=PI-.27
@@ -123,6 +127,7 @@ func _ready():
 	camera.far=1900.0
 	add_child(ui)
 	ui.build(self)
+	life.setup(self)
 	new_buddy()
 	_sync_stream_chunks(true)
 	focus=hero.position+Vector3.UP*1.5
@@ -290,6 +295,7 @@ func restore():
 		if not FileAccess.file_exists(previous): previous=home.path_join("StarlingIsles/friends.cfg")
 		if not FileAccess.file_exists(previous) or c.load(previous)!=OK: return
 		migrating=true
+	life.restore(c)
 	var items=c.get_value("festival","bells",[])
 	if items is Array:
 		for j in items:
@@ -312,6 +318,7 @@ func restore():
 
 func save_game():
 	var c=ConfigFile.new()
+	life.journal.store_in(c)
 	c.set_value("festival","bells",found)
 	c.set_value("festival","lit",lit)
 	c.set_value("festival","night",night)
@@ -328,8 +335,9 @@ func save_game():
 
 func new_buddy():
 	if buddy: buddy.queue_free()
-	buddy=art.pet(self,chosen)
-	art.batch_costume(buddy,"pet%d"%chosen,false)
+	life.trail.clear()
+	life.trail_timer=0.
+	buddy=art.pet(self,life.current_pet())
 	buddy.scale=Vector3.ONE*0.878
 	var bp=hero.position+Vector3(1.29,0,.36)
 	if hero.position.distance_to(WINDBELL_ORIGIN)<43 and not walkable_local(bp-WINDBELL_ORIGIN):
@@ -431,6 +439,7 @@ func open_world_map():
 	if mode!="island": return
 	mode="world_map"
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	notice=0
 	chime(698)
 	ui.world_map_modal()
@@ -467,6 +476,8 @@ func teleport_to_region(region_id:String,silent:bool=false):
 	goal=-1
 	marker.hide()
 	hero.position=Vector3(dest_xz.x,dest_y,dest_xz.y)
+	life.trail.clear()
+	life.trail_timer=0.
 	hero.rotation.y=PI
 	var bp=hero.position+Vector3(1.29,0,.36)
 	if hero.position.distance_to(WINDBELL_ORIGIN)<43 and not walkable_local(bp-WINDBELL_ORIGIN):
@@ -478,8 +489,8 @@ func teleport_to_region(region_id:String,silent:bool=false):
 	zoom=17.5
 	clear_intent()
 	if region_id=="windbell_plains":
-		pitch=.096
-		zoom=8.07
+		pitch=DEFAULT_PITCH
+		zoom=DEFAULT_ZOOM
 	focus=hero.position+Vector3.UP*1.8
 	if mode=="world_map": close_book()
 	_sync_stream_chunks(true)
@@ -509,9 +520,9 @@ func _update_current_region(silent:bool=false):
 
 
 func reset_view():
-	orbit=.066
-	pitch=.096
-	zoom=8.07
+	orbit=DEFAULT_ORBIT
+	pitch=DEFAULT_PITCH
+	zoom=DEFAULT_ZOOM
 	chime(523)
 
 
@@ -541,7 +552,7 @@ func update_tags():
 	for i in range(1,4):
 		var tag=ui.tags[i-1]
 		var p=wild[i].position+Vector3.UP*(2.02 if i==1 else 1.66)
-		if not near_wb or not wild[i].visible or not camera.is_position_in_frustum(p) or not unobstructed(p) or hero.position.distance_to(p)>10.:
+		if not near_wb or not wild[i].visible or not camera.is_position_in_frustum(p) or not unobstructed(p) or hero.position.distance_to(p)>22.:
 			tag.visible=false
 			continue
 		tag.visible=true
@@ -723,6 +734,7 @@ func unobstructed(point):
 	return get_world_3d().direct_space_state.intersect_ray(r).is_empty()
 
 func clear_intent():
+	life.approach_id=-1
 	goal=-1
 	target_id=0
 	stop_id=-1
@@ -735,6 +747,7 @@ func notes():
 	if mode not in ["guide","island"]: return
 	mode="notes"
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	notice=0
 	ui.town_notes()
 
@@ -743,6 +756,7 @@ func guide():
 	notice=0
 	mode="guide"
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	ui.town_guide()
 
 func visit(i):
@@ -760,6 +774,7 @@ func greet(i):
 	visit_pet=i
 
 func town_click(pos):
+	if life.hit(pos): return true
 	for i in art.residents.size():
 		var pt=art.residents[i].global_position+Vector3.UP*.54
 		if pt.distance_to(hero.position)>16 or not unobstructed(pt): continue
@@ -900,7 +915,7 @@ func click_at(pos,is_hold=false):
 			if pos.distance_to(v)<reach+8:
 				approach(k)
 				return
-		if town_click(pos): return
+		if not is_hold and town_click(pos): return
 	var dest=_raycast_world(pos)
 	if dest!=null:
 		clear_intent()
@@ -915,21 +930,150 @@ func _orbit_delta(d_orbit:float,d_pitch:float):
 
 
 func _zoom_delta(d_zoom:float):
-	zoom=clampf(zoom+d_zoom,7.5,42.0)
+	zoom=clampf(zoom+d_zoom,7.2,42.0)
 
 
 func _unhandled_input(e):
 	# Retain touch-to-mouse emulation on UI buttons only.
 	if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION: return
+	if mode=="room":
+		life.rooms.input(e)
+		return
+	if mode=="town_page":
+		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE: life.pages.close()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_B and mode=="island": life.pages.bag()
 		if e.keycode==KEY_ESCAPE:
 			if mode in ["book","quest","world_map","guide","notes"]: close_book()
 			elif mode in ["duel","result"]: return_home()
 			else: reset_view()
 		elif e.keycode==KEY_M:
 			if mode in ["island","world_map"]: open_world_map()
+		elif e.keycode in [KEY_E,KEY_F,KEY_SPACE]:
+			if mode=="island": interact_nearest()
 	if mode!="island": return
+	if e is InputEventScreenTouch and DisplayServer.get_name()!="headless" and not ui.touch_ui_active:
+		ui.set_touch_mode(true)
+	if ui.joystick and ui.joystick.handle_touch_event(e):
+		return
 	touch_input.handle_event(e,click_at,_orbit_delta,_zoom_delta)
+
+
+func interact_nearest():
+	if life.interact(): return
+	var near_wb=hero.position.distance_to(WINDBELL_ORIGIN)<46.0
+	if near_wb:
+		if found.size()==3 and not lit and hero.position.distance_to(goal_position(3))<3.2:
+			goal=3
+			collect()
+			return
+		for k in range(1,4):
+			if wild[k].visible and hero.position.distance_to(wild[k].position)<3.6:
+				start_duel(k)
+				return
+		for i in art.residents.size():
+			if hero.position.distance_to(art.residents[i].global_position)<2.8:
+				info(art.LOCALS[i][3],3.4)
+				chime(988)
+				return
+	for id in explore.nodes.keys():
+		if id in explore.collected_ids: continue
+		if hero.position.distance_to(explore.get_point_pos(id))<3.4:
+			_collect_explore_id(id)
+			return
+
+
+func _collect_explore_id(id:String):
+	var pt=explore.collect_point(id,registry)
+	if not pt.is_empty():
+		chime(1047 if pt["kind"]=="chest" else 880)
+		var reward=life.journal.grant(pt["kind"])
+		info("%s   ·   %s   ·   %s"%[pt["title"],reward,pt["reward"]],3.6)
+		ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
+		save_game()
+
+
+func _read_manual_input()->Vector2:
+	var ix:=0.0
+	var iz:=0.0
+	if DisplayServer.get_name()!="headless":
+		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): ix+=1.0
+		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): ix-=1.0
+		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): iz+=1.0
+		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): iz-=1.0
+	var v:=Vector2(ix,iz)
+	if ui.joystick and ui.joystick.output.length()>0.01:
+		v+=ui.joystick.output
+	if v.length()>1.0:
+		v=v.normalized()
+	return v
+
+
+func _can_stand_xz(pos:Vector3)->bool:
+	if on_sky_realm:
+		var sky=WorldLayoutData.get_region("aetherial_sky_sanctuary")
+		return Vector2(pos.x,pos.z).distance_to(sky["center"])<=44.0
+	var local=pos-WINDBELL_ORIGIN
+	if maxf(absf(local.x),absf(local.z))<47.0:
+		return walkable_local(local)
+	return TerrainH.is_walkable_xz(pos.x,pos.z)
+
+
+func _step_manual_move(inp:Vector2, dt:float)->bool:
+	var fwd:=Vector3(-sin(orbit),0.0,-cos(orbit))
+	var right:=Vector3(cos(orbit),0.0,-sin(orbit))
+	var move_dir:=(right*inp.x+fwd*inp.y)
+	var mag:=minf(1.0,move_dir.length())
+	if mag<0.05: return false
+	move_dir=move_dir.normalized()
+	var in_clearing:=hero.position.distance_to(WINDBELL_ORIGIN)<47.0
+	var sprint:=(DisplayServer.get_name()!="headless" and Input.is_physical_key_pressed(KEY_SHIFT))
+	var speed:=(5.6 if in_clearing else 9.2)*(1.42 if sprint else 1.0)*mag
+	var step_v:=move_dir*speed*dt
+	var cur:=Vector3(hero.position.x,0.0,hero.position.z)
+	var chosen_pos:=Vector3.ZERO
+	var moved:=false
+	# Smooth wall-sliding: try full step, then X-slide, Z-slide, and gentle ±35° deflection
+	var candidates:Array[Vector3]=[
+		cur+step_v,
+		cur+Vector3(step_v.x,0.0,0.0),
+		cur+Vector3(0.0,0.0,step_v.z),
+		cur+step_v.rotated(Vector3.UP,0.60)*0.82,
+		cur+step_v.rotated(Vector3.UP,-0.60)*0.82,
+	]
+	for cand in candidates:
+		if cand.distance_to(cur)>0.0005 and _can_stand_xz(cand):
+			chosen_pos=cand
+			moved=true
+			break
+	hero.rotation.y=lerp_angle(hero.rotation.y,atan2(move_dir.x,move_dir.z),1.0-exp(-16.0*dt))
+	if moved:
+		chosen_pos.y=sample_stand_y(chosen_pos.x,chosen_pos.z)
+		hero.position=chosen_pos
+		wave+=dt*((19.0 if sprint else 15.0) if in_clearing else (22.0 if sprint else 17.5))
+		_check_proximity_pickups()
+	return moved
+
+
+func _check_proximity_pickups():
+	var near_wb:=hero.position.distance_to(WINDBELL_ORIGIN)<46.0
+	if near_wb:
+		for j in 3:
+			if j in found: continue
+			if hero.position.distance_to(goal_position(j))<1.35:
+				goal=j
+				collect()
+				return
+		if found.size()==3 and not lit and hero.position.distance_to(goal_position(3))<1.65:
+			goal=3
+			collect()
+			return
+	for id in explore.nodes.keys():
+		if id in explore.collected_ids: continue
+		if hero.position.distance_to(explore.get_point_pos(id))<1.95:
+			_collect_explore_id(id)
+			return
 
 
 func _input(e):
@@ -947,12 +1091,21 @@ func _process(dt):
 		apply_light()
 	notice-=dt
 	if notice<=0: ui.toast.get_parent().hide()
+	if OS.has_feature("web"):
+		fps_ui_timer+=dt
+		if fps_ui_timer>=0.5:
+			fps_ui_timer=0.0
+			ui.refresh_quality(quality.get_tier_label(),int(Engine.get_frames_per_second()))
+	if mode=="room": life.rooms.tick(dt)
 	if mode=="island":
 		var event_msg=art.pond_visit(hero.position-WINDBELL_ORIGIN,dt,night)
 		if event_msg!="" and notice<=0: info(event_msg,3.)
 		touch_input.tick_hold(dt,click_at)
 		move_hero(dt)
+		if mode!="island": return
 		art.promenade(self,minf(dt,.091))
+		life.tick(minf(dt,.09))
+		if mode!="island": return
 		_sync_stream_chunks(false)
 		region_check_timer+=dt
 		if region_check_timer>=0.25:
@@ -976,9 +1129,14 @@ func _process(dt):
 
 
 func move_hero(dt):
-	var moving=not route.is_empty()
-	var body=hero.get_child(1)
-	if moving:
+	var manual_inp:=_read_manual_input()
+	var moving:=false
+	if manual_inp.length()>0.08:
+		if life.approach_id>=0 or not route.is_empty() or target_id!=0 or stop_id>=0 or visit_pet>=0 or explore_target_id!="":
+			clear_intent()
+		moving=_step_manual_move(manual_inp,dt)
+	elif not route.is_empty():
+		moving=true
 		var next_pt:Vector3=route[0]
 		var d_xz=Vector3(next_pt.x-hero.position.x,0.0,next_pt.z-hero.position.z)
 		if d_xz.length()>0.01:
@@ -1010,37 +1168,23 @@ func move_hero(dt):
 		if goal>=0 and hero.position.distance_to(goal_position(goal))<1.15:
 			collect()
 		if explore_target_id!="" and hero.position.distance_to(explore.get_point_pos(explore_target_id))<2.6:
-			var pt=explore.collect_point(explore_target_id,registry)
+			var eid:String=explore_target_id
 			explore_target_id=""
 			route.clear()
 			marker.hide()
-			if not pt.is_empty():
-				chime(1047 if pt["kind"]=="chest" else 880)
-				info("探索「%s」 · %s"%[pt["title"],pt["reward"]],3.6)
-				ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
-				save_game()
+			_collect_explore_id(eid)
 		if route.is_empty(): marker.hide()
 		wave+=dt*(14.0 if in_clearing else 17.0)
 		marker.scale=Vector3.ONE*(1+0.144*sin(elapsed*6.0))
-	body.position.y=abs(sin(wave))*0.09 if moving else 0.015*sin(elapsed*2.4)
-	for i in 2:
-		body.get_child(i).rotation.x=sin(wave)*0.697*(1 if i==0 else -1) if moving else 0.0
-	var diff_xz=Vector3(hero.position.x-buddy.position.x,0,hero.position.z-buddy.position.z)
-	if diff_xz.length()>1.48:
-		var step=minf(dt*9.2,diff_xz.length()-1.28)
-		var b_next=Vector3(buddy.position.x,0,buddy.position.z)+diff_xz.normalized()*step
-		b_next.y=sample_stand_y(b_next.x,b_next.z)
-		buddy.position=b_next
-		buddy.rotation.y=lerp_angle(buddy.rotation.y,atan2(diff_xz.x,diff_xz.z),1-exp(-10*dt))
-	else:
-		buddy.rotation.y=lerp_angle(buddy.rotation.y,orbit,1-exp(-2*dt))
-	buddy.get_child(1).position.y=0.61+abs(sin(elapsed*(7 if moving else 2.5)))*(0.265 if moving else 0.114)
+	art.stride(hero,wave,moving,elapsed)
+	life.follow(dt,moving)
 
 
 func book():
 	if mode!="island": return
 	mode="book"
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	notice=0
 	chime(784)
 	ui.collection()
@@ -1049,12 +1193,15 @@ func book():
 func close_book():
 	ui.overlay.hide()
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	mode="island"
 
 
 func choose(k):
 	if k not in friends: return
 	chosen=k
+	life.journal.companion=-1
+	life.refresh()
 	goal=-1
 	close_book()
 	route.clear()
@@ -1087,6 +1234,7 @@ func _sync_battle_mirrors():
 
 
 func start_duel(k):
+	clear_intent()
 	battle_seq_id+=1
 	opponent=k
 	mode="duel"
@@ -1100,6 +1248,7 @@ func start_duel(k):
 	for i in range(1,4): wild[i].hide()
 	art.npc.hide()
 	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
 	for bell in art.bells: bell.hide()
 	art.creatures.hide()
 	for prop in prop_hide_hold.keys():
@@ -1335,6 +1484,7 @@ func apply_light():
 
 
 func refresh_quest():
+	life.refresh()
 	for i in 3: art.bells[i].visible=i not in found
 	ui.quest_text(found.size(),lit,night)
 

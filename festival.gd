@@ -516,6 +516,14 @@ func animate_pets(time:float):
 		var rig:Dictionary=entry[2]
 		var ph:float=time+float(i)*1.17
 		match kind:
+			4,5,6,7:
+				if rig.has("Tail"): rig.Tail[0].rotation.y=.48*sin(ph*3.7)
+				for key in ["EarL","EarR","FinL","FinR","WingL","WingR"]:
+					if not rig.has(key): continue
+					var direction=-1.0 if key.ends_with("L") else 1.0
+					if key.begins_with("Wing"):
+						rig[key][0].rotation.y=direction*(.38+.47*sin(ph*12.))
+					else: rig[key][0].rotation.z=direction*sin(ph*4.1)*(.26 if kind==6 else .146)
 			0:
 				if rig.has("SproutTop"):
 					var p=rig["SproutTop"]

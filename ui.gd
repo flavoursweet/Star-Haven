@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const WorldMapCanvas=preload("res://ui/world_map_view.gd")
 const MinimapCanvas=preload("res://ui/minimap_view.gd")
+const VirtualJoystickCls=preload("res://ui/virtual_joystick.gd")
 const WorldLayoutData=preload("res://world/world_layout.gd")
 const BattleDataRef=preload("res://core/battle_data.gd")
 const NAVY="173854"
@@ -43,8 +44,8 @@ var passive_lbl: Label
 var energy_lbl: Label
 var skill_btns=[]
 var special: Button
-var font=SystemFont.new()
-var bold=SystemFont.new()
+var font: Font
+var bold: Font
 var game
 var energy=[]
 var quest:Button
@@ -55,6 +56,9 @@ var region_title:Label
 var region_sub:Label
 var explore_lbl:Label
 var minimap:Control
+var joystick:Control
+var hint_lbl:Label
+var touch_ui_active:bool=false
 
 
 func rect(node,parent,x,y,w,h):
@@ -147,9 +151,22 @@ func badge(parent,x,y,d,k):
 
 func build(g):
 	game=g
-	font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","SimHei"])
-	bold.font_names=font.font_names
-	bold.font_weight=700
+	var web_font_path:="res://assets/fonts/noto_sc_medium.otf"
+	if ResourceLoader.exists(web_font_path):
+		var ff:=load(web_font_path) as Font
+		font=ff
+		var fv:=FontVariation.new()
+		fv.base_font=ff
+		fv.variation_embolden=0.28
+		bold=fv
+	else:
+		var sf:=SystemFont.new()
+		sf.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","SimHei"])
+		font=sf
+		var sfb:=SystemFont.new()
+		sfb.font_names=sf.font_names
+		sfb.font_weight=700
+		bold=sfb
 	base=rect(Control.new(),self,0,0,1280,720)
 	world=rect(Control.new(),base,0,0,1280,720)
 	for i in range(1,4):
@@ -177,18 +194,38 @@ func build(g):
 	bell_icon(quest)
 	sign=button(world,"点亮风灯",0,0,114,36,game.track.bind(3),GOLD,INK,16)
 	sign.hide()
-	panel(world,348,653,618,43,"12324bc9",21,"ffffff4a",1,3)
-	label(world,"左键/轻触 移动互动   ·   右键/单指 旋转   ·   滚轮/双指 缩放   ·   M 地图",348,653,618,43,15,WHITE,true)
+	joystick=VirtualJoystickCls.new()
+	rect(joystick,world,28,504,184,184)
+	panel(world,336,653,660,43,"12324bc9",21,"ffffff4a",1,3)
+	hint_lbl=label(world,"WASD 移动 · Shift 加速 · 右键旋转 · 滚轮缩放 · E/左键互动 · M 地图",336,653,660,43,14,WHITE,true)
 	button(world,"视角复位",1125,652,124,44,game.reset_view,"12324bda",WHITE,16)
+	var is_touch:=OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
+	set_touch_mode(is_touch)
 	overlay=rect(Control.new(),base,0,0,1280,720)
 	overlay.visible=false
 	var popup=panel(base,340,588,600,45,"12324bef",22,"ffffff55",1,5)
-	toast=label(popup,"",0,0,600,45,18,"fff4cc",true)
+	toast=label(popup,"",12,0,576,45,15,"fff4cc",true)
+	toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	popup.hide()
 
-func refresh_quality(tier_label:String):
+func set_touch_mode(enabled:bool):
+	touch_ui_active=enabled
+	if joystick:
+		joystick.visible=enabled
+		if not enabled: joystick.reset()
+	if quest:
+		if enabled:
+			quest.position=Vector2(26,184)
+			quest.size=Vector2(286,70)
+		else:
+			quest.position=Vector2(26,619)
+			quest.size=Vector2(294,76)
+	if hint_lbl:
+		hint_lbl.text="左摇杆/轻触 移动  ·  右屏拖动 旋转视角  ·  双指缩放" if enabled else "WASD 移动 · Shift 加速 · 右键旋转 · 滚轮缩放 · E/左键互动 · M 地图"
+
+func refresh_quality(tier_label:String, fps_val:int=-1):
 	if quality_btn:
-		quality_btn.text="画质  "+tier_label
+		quality_btn.text=("画质 %s·%d"%[tier_label,fps_val]) if fps_val>=0 else ("画质  "+tier_label)
 
 func refresh_explore(done_cnt:int, total_cnt:int):
 	if explore_lbl:
@@ -263,7 +300,7 @@ func world_map_modal():
 	update_detail.call(WorldLayoutData.get_region(game.current_region_id))
 
 func refresh():
-	progress.text="结识星灵   %d / 3" % (game.friends.size()-1) if game.friends.size()<4 else "全员集齐   3 / 3"
+	progress.text="结识星灵   %d / 3" % (game.friends.size()-1) if game.friends.size()<4 else "初始星灵   3 / 3"
 	mute.text="音效  开" if game.sound_on else "音效  关"
 	for i in 3:
 		tags[i].text="    "+NAMES[i+1]
@@ -277,9 +314,17 @@ func modal(w,h):
 	fog.mouse_filter=Control.MOUSE_FILTER_STOP
 	return panel(overlay,(1280-w)/2,(720-h)/2,w,h,"fff9e9",30,"ffffff",3,10)
 
+func portrait(parent,k,x,y,d):
+	var icon=rect(TextureRect.new(),parent,x,y,d,d)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture=load("res://assets/portraits/spirit_%d.png"%k)
+	return icon
+
 func collection():
 	var p=modal(896,456)
-	label(p,"星灵图鉴",38,20,260,42,28,INK,true,0)
+	label(p,"出战星灵",38,20,260,42,28,INK,true,0)
+	button(p,"探索伙伴",561,26,145,46,game.life.pages.bag.bind(2),MINT,WHITE)
 	label(p,"已结识  %d / 4    ·    草克水 · 水克火 · 火克草 · 花系灵巧，点击换上场"%game.friends.size(),40,64,650,26,15,"537180",false,0)
 	button(p,"返回探索",724,26,136,46,game.close_book,NAVY,WHITE)
 	for i in 4:
@@ -288,7 +333,7 @@ func collection():
 		var pd=BattleDataRef.get_pet(i)
 		var ti=BattleDataRef.get_type_info(pd["type"])
 		var card=panel(p,28+i*212,108,202,320,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
-		badge(card,49,8,104,i)
+		portrait(card,i,47,6,108)
 		var tp=panel(card,146,12,44,24,ti["color"],10)
 		label(tp,ti["label"],0,0,44,24,13,INK,true)
 		label(card,pd["name"],0,114,202,34,22,INK,true)
@@ -302,8 +347,8 @@ func collection():
 		pdesc.add_theme_font_override("font",font)
 		pdesc.add_theme_font_size_override("font_size",12)
 		pdesc.add_theme_color_override("font_color",Color("466870"))
-		var act=button(card,"同行中" if active else ("一起出发" if owned else "尚未结识"),21,260,160,44,game.choose.bind(i),MINT,WHITE,16)
-		act.disabled=active or not owned
+		var act=button(card,("召回身边" if game.life.journal.companion>=0 else "出战中") if active else ("一起出发" if owned else "尚未结识"),21,260,160,44,game.choose.bind(i),MINT,WHITE,16)
+		act.disabled=(active and game.life.journal.companion<0) or not owned
 
 func duel():
 	world.hide()
@@ -544,7 +589,7 @@ func town_guide():
 	var page=modal(750,495)
 	label(page,"风铃小镇   /   漫游指南",35,24,370,45,26,INK,true,0)
 	button(page,"小镇手记",467,24,139,42,game.notes,GOLD,INK,16)
-	label(page,"点击地名自动步行，在外地会先回到小镇。点街上的星灵可以打招呼。",36,72,680,34,16,MINT,false,0)
+	label(page,"点地名自动步行。到研究所、诊所或钟楼门前，点右下角按钮进入。",36,72,680,34,16,MINT,false,0)
 	button(page,"关闭",619,24,96,42,game.close_book,NAVY,WHITE,16)
 	for i in game.art.STOPS.size():
 		var x=36+i%2*348

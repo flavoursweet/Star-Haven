@@ -1,0 +1,158 @@
+extends RefCounted
+
+const PLACE=Vector3(0,384,0)
+const MODELS=["","field_lab","herbal_clinic","chime_loft"]
+var g
+var life
+var ui
+var index=0
+var root
+var actor
+var pal
+var hud
+var control
+var destination
+var visiting=false
+var stride=0.
+var camera_far
+var clerk
+var glow
+
+func setup(owner):
+	life=weakref(owner)
+	g=owner.g
+	ui=g.ui
+
+func enter(id):
+	if g.mode!="island" or id not in [1,2,3]: return
+	index=id
+	g.mode="room"
+	g.notice=0
+	g.clear_intent()
+	g.touch_input.reset()
+	ui.joystick.reset()
+	ui.world.hide()
+	root=Node3D.new()
+	g.add_child(root)
+	root.position=PLACE
+	var scene=load("res://assets/models/windbell/"+MODELS[id]+".glb").instantiate()
+	root.add_child(scene)
+	var mat=g.art.pigment("interior")
+	mat.set_shader_parameter("room_windows",true)
+	mat.set_shader_parameter("dusk",g.lighting)
+	for mesh in scene.find_children("*","MeshInstance3D",true,false): mesh.material_override=mat
+	g.art.block(root,Vector3(0,0,-5.4),Vector3(42,30,.35),"152944")
+	g.art.block(root,Vector3(0,-.56,0),Vector3(42,.3,25),"152944")
+	glow=OmniLight3D.new()
+	root.add_child(glow)
+	glow.position=Vector3(0,3.1,.2)
+	glow.light_color=Color("ffda97")
+	glow.omni_range=10.
+	glow.light_energy=2.1 if g.night else .76
+	clerk=g.art.explorer(root)
+	g.art.outfit(clerk,[0,0,3,2][id])
+	g.art.batch_costume(clerk,"room%d"%id,true)
+	clerk.position=Vector3(0,.22,-3.19)
+	actor=g.art.ranger(root)
+	actor.position=Vector3(0,.12,2.52)
+	actor.rotation.y=-.58
+	pal=g.art.pet(root,life.get_ref().current_pet())
+	pal.position=Vector3(1.26,.12,2.5)
+	pal.scale=Vector3.ONE*.83
+	pal.rotation.y=-.27
+	if g.lit: g.art.crown(pal)
+	if id==2:
+		var kitten=g.art.pet(root,1)
+		kitten.position=Vector3(-5.22,1.04,-.82)
+		kitten.scale=Vector3.ONE*.73
+	if id==1:
+		var sprout=g.art.pet(root,0)
+		sprout.position=Vector3(2.97,.07,-2.14)
+		sprout.scale=Vector3.ONE*.81
+	camera_far=g.camera.far
+	g.camera.far=31.
+	g.camera.fov=45.
+	g.camera.position=PLACE+Vector3(0,6.85,9.52)
+	g.camera.look_at(PLACE+Vector3(0,1.12,-.46))
+	hud=ui.rect(Control.new(),ui.base,0,0,1280,720)
+	var title=ui.panel(hud,26,24,280,82,"122f41ed",22,"ffffff69",2,3)
+	ui.label(title,g.art.STOPS[id][0],19,4,230,42,23,ui.WHITE,true,0)
+	ui.label(title,["","自然观察室","草药工坊","三铃琴房"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
+	ui.button(hud,"回到小镇",1086,26,164,52,leave,ui.NAVY,ui.WHITE)
+	control=ui.button(hud,"",498,628,284,62,visit)
+	ui.joystick.reparent(hud,false)
+	ui.joystick.visible=ui.touch_ui_active
+	destination=null
+	visiting=false
+	tick(0.)
+
+func visit():
+	if g.mode!="room": return
+	destination=Vector3(0,.12,-.91)
+	visiting=true
+
+func input(e):
+	if e is InputEventScreenTouch and DisplayServer.get_name()!="headless" and not ui.touch_ui_active: ui.set_touch_mode(true)
+	if ui.joystick.handle_touch_event(e): return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE: leave()
+		elif e.keycode in [KEY_E,KEY_SPACE,KEY_F]: visit()
+		return
+	if not ((e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed)): return
+	var ray=g.camera.project_ray_normal(e.position)
+	var hit=Plane(Vector3.UP,PLACE.y+.12).intersects_ray(g.camera.position,ray)
+	if hit==null: return
+	var p=hit-PLACE
+	if p.z< -1.15 and absf(p.x)<3.35:
+		visit()
+		return
+	visiting=false
+	destination=Vector3(clampf(p.x,-3.66,3.66),.12,clampf(p.z,-1.12,3.24))
+
+func tick(dt):
+	var input_dir=g._read_manual_input()
+	var walk=Vector3(input_dir.x,0,-input_dir.y)
+	if walk.length()>.08:
+		destination=null
+		visiting=false
+	elif destination!=null:
+		walk=destination-actor.position
+		if walk.length()<.04:
+			walk=Vector3.ZERO
+			destination=null
+			if visiting:
+				visiting=false
+				actor.rotation.y=PI
+				life.get_ref().pages.job(index-1)
+				return
+	var active=walk.length()>.01
+	if active:
+		var next=actor.position+walk.normalized()*minf(4.7*dt,walk.length() if destination!=null else 1.)
+		actor.position=Vector3(clampf(next.x,-3.66,3.66),.12,clampf(next.z,-1.12,3.24))
+		actor.rotation.y=lerp_angle(actor.rotation.y,atan2(walk.x,walk.z),1-exp(-18*dt))
+		stride+=dt*14.
+	g.art.stride(actor,stride,active,g.elapsed)
+	clerk.get_child(1).position.y=.022*sin(g.elapsed*2.)
+	var d=actor.position-pal.position
+	if d.length()>1.34:
+		pal.position=pal.position.move_toward(actor.position,minf(dt*6.,d.length()-1.21))
+		pal.rotation.y=atan2(d.x,d.z)
+	pal.get_child(1).position.y=(.98 if life.get_ref().current_pet() in [2,3,5] else .62)+.119*absf(sin(g.elapsed*3.2))
+	control.text=("走近  ·  " if actor.position.z>-.45 else "交谈  ·  ")+["","栗安","芙萝","诺尔"][index]
+
+func leave():
+	if not index: return
+	index=0
+	ui.joystick.reset()
+	ui.joystick.reparent(ui.world,false)
+	hud.queue_free()
+	root.queue_free()
+	g.camera.fov=55
+	g.camera.far=camera_far
+	g.mode="island"
+	ui.world.show()
+	g.touch_input.reset()
+	g.update_view(0)
+	g.update_tags()
+	g.chime(660)
+

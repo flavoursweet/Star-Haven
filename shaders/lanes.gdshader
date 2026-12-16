@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D shade : filter_linear, repeat_disable;
 uniform float detail=1.;
+uniform float dusk=0.;
 float hash(vec2 p){
     vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
     v+=dot(v,v.yzx+33.33);
@@ -62,6 +63,16 @@ void fragment(){
     col*=mix(vec3(.49,.44,.55),vec3(1.),occ);
     col*=.865+.102*noise(p*.389);
     NORMAL=normalize(NORMAL+vec3(local.x,-local.y,0.)*smoothstep(.105,.196,edge)*(.19-seam*.16));
+    // Two engraved brass rails and diamond studs lead from the gate to the fountain.
+    float band=abs(abs(p.x)-3.49);
+    float near_gate=smoothstep(6.9,7.6,p.y)*(1.-smoothstep(24.5,25.,p.y));
+    float rail=1.-smoothstep(.026,.058,abs(band-.105));
+    float jewel=1.-smoothstep(.149,.192,band+abs(mod(p.y,1.96)-.98));
+    float ribbon=near_gate*max(rail*.67,jewel);
+    float rim=1.-smoothstep(.032,.075,abs(d-5.69));
+    float brass=max(ribbon,rim);
+    col=mix(col,vec3(.99,.601,.185),brass*.78);
+    EMISSION=vec3(1.,.52,.105)*brass*dusk*(.28+.22*sin(TIME*1.4-p.y*.42));
     ALBEDO=col;
     ROUGHNESS=.859;
 }

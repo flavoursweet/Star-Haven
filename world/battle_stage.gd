@@ -139,7 +139,7 @@ func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool
 	shield_e = _make_shield_dome(art, RIVAL_LOCAL, "!ffe08c58")
 
 	# Sideline Hero cheering neatly on the far left flank (keeps center courtyard symmetrical!)
-	sideline_hero = art.explorer(root)
+	sideline_hero = art.ranger(root)
 	sideline_hero.position = HERO_LOCAL
 	sideline_hero.rotation.y = 1.15
 	sideline_hero.scale = Vector3.ONE * 0.85

@@ -5,6 +5,7 @@ uniform float breeze=0.;
 uniform float detail=1.;
 uniform float tint=0.;
 uniform bool houses=false;
+uniform bool room_windows=false;
 uniform bool lamp=false;
 varying vec3 pos;
 varying vec3 world;
@@ -40,7 +41,8 @@ void fragment(){
     bool wood=col.r>col.g*1.23 && col.g>col.b*.91 && col.r<.815;
     bool plaster=col.r>.81 && col.g>.59 && col.b>.37 && col.r>col.b+.10;
     bool gold=col.r>.91 && col.g>.43 && col.b<.37;
-    bool glass=houses && col.b>col.r*1.61 && col.b>col.g*1.17 && col.g<.4;
+    bool glazing=houses || (room_windows && pos.z < -3.86 && abs(abs(pos.x)-2.05)<.8 && pos.y>1.58);
+    bool glass=glazing && col.b>col.r*1.61 && col.b>col.g*1.17 && col.g<.4;
     if (wood) {
         vec2 u=vec2(p.x+sin(p.y*4.)*.016,p.y);
         if(abs(norm.y)>.55) u=u.yx;

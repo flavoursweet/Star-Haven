@@ -104,6 +104,15 @@ func park(parent,_open_world=false):
 	put("clinic",10,-5.35,-.51,1.06,2)
 	put("clock",-3.6,-14,.12,1.,3)
 	put("gate",0,25,0,1.,7)
+	for i in 3:
+		var board=load("res://assets/models/windbell/crest_%d.glb"%i).instantiate()
+		street.add_child(board)
+		board.position=[Vector3(-9.74,0,-1.54),Vector3(9.62,0,-1.48),Vector3(-1.82,0,-11.93)][i]
+		board.rotation.y=[.48,-.51,.12][i]
+		for mesh in board.find_children("*","MeshInstance3D",true,false):
+			mesh.material_override=pigment("crest")
+			mesh.visibility_range_end=42.
+		obstacle(board,board.position.x,board.position.z,.54,.48,2.39,0.,i+1)
 	put("market_tea",7.5,6,-1.19,1.,4)
 	put("market",9.2,2.15,-1.23,.93,4)
 	put("market",7.7,10.43,-1.85,1.,4)
@@ -125,30 +134,31 @@ func park(parent,_open_world=false):
 	for s in [-1,1]:
 		for i in [0,1,2,3]:
 			var a=s*(.59+i*.77)
-			put("roses" if i%2==0 else "bench",sin(a)*3.19,-2+cos(a)*3.19,a,.81)
-		for z in [13,18,21,28,30.3]:
+			if i==0 or i==2: put("roses",sin(a)*3.19,-2+cos(a)*3.19,a,.78)
+			elif i==1: put("bench",sin(a)*3.19,-2+cos(a)*3.19,a,.81)
+		for z in [18,21,28]:
 			put("roses",s*4.62,z,-s*1.57)
-		for z in [3.4,11.,19.,-9.5]:
+		for z in [3.4,19.,-9.5]:
 			var x=s*(5.96 if z==3.4 or z<0 else 4.62)
 			var lamp_node=put("lantern",x,z,atan2(-x,-z)+.23*s,.94)
 			var light=OmniLight3D.new()
 			lamp_node.add_child(light)
 			light.position=Vector3(0,2.55,-.971)
 			light.light_color=Color("ffb159")
-			light.omni_range=5.75
+			light.omni_range=6.5
 			lanterns.append(light)
-		for x in [9,13,17,21,25]:
+		for x in [11,17,23]:
 			put("roses",x*s,19.13,PI)
-	for row in [[-5.49,5.92,1.3],[-5.35,9.34,1.5],[-6.3,3.71,1.14],[5.72,4.22,-1.5],[6.36,-.29,-.84],[-12,.17,.42],[-13,8,1.5],[-14,12,1.5],[11,13,0],[13,13,0]]:
-		put("roses",row[0],row[1],row[2],1.14)
+	for row in [[-5.49,5.92,1.3],[5.72,4.22,-1.5],[-12,.17,.42],[-13,8,1.5],[11,13,0]]:
+		put("roses",row[0],row[1],row[2],1.06)
 	put("bench",-5.45,7.71,1.45)
 	put("bench",5.47,-7.51,-.55)
-	for row in [[-12.62,4.82],[-8.7,16.05],[6.77,15],[13.4,6.4],[-16,5.3],[-21,14],[-21,6],[16.3,-6],[2,-13.53],[-7.4,-11.68],[-17,-12],[20,17],[-3,-24],[6,-21.38],[-19,21],[8.1,27.1],[-7,27.4]]:
-		put("cherry" if rng.randf()<.36 or row[0]==-12.62 else "tree",row[0],row[1],rng.randf()*PI,rng.randf_range(.89,1.29))
-	for i in 46:
+	for row in [[-12.62,4.82],[-16,5.3],[-21,14],[16.3,-6],[-17,-12],[20,17],[-3,-24],[6,-21.38],[-19,21],[-7,27.4]]:
+		put("cherry" if rng.randf()<.42 or row[0]==-12.62 else "tree",row[0],row[1],rng.randf()*PI,rng.randf_range(.92,1.24))
+	for i in 26:
 		var a=i*2.4
-		var r=rng.randf_range(32,42)
-		if absf(sin(a))>.17: put("tree",sin(a)*r,cos(a)*r,a,rng.randf_range(1.,1.81))
+		var r=rng.randf_range(33,42)
+		if absf(sin(a))>.22: put("tree",sin(a)*r,cos(a)*r,a,rng.randf_range(1.0,1.65))
 	for j in [-1,1]:
 		ribbon(street,Vector3(4.6*j,2.72,19),Vector3(4*j,4.57,25),10)
 		ribbon(street,Vector3(6*j,2.7,-9.5),Vector3(11*j,3.33,-11.48),10)
@@ -214,6 +224,11 @@ func animate(time,dt):
 		var a=time*1.23+i*4.678
 		var p=Vector3(sin(i*3.78)*13.8+2.21*sin(a*.72),fposmod(i*.674-time*.591,6.43),cos(i*3.1)*17.+3.24+1.31*cos(a))
 		var basis=Basis.from_euler(Vector3(a,.61*a,a*.86))*Basis.from_scale(Vector3(.123,.026,.09))
+		if dusk_mix>.01:
+			var flutter=.074+.041*sin(a*2.3)
+			var glow=Vector3(p.x+sin(a),1.68+sin(a*.94)+.46*cos(a*2.33),p.z)
+			p=p.lerp(glow,dusk_mix)
+			basis=Basis.from_euler(Vector3(a,.61*a,a*.86))*Basis.from_scale(Vector3(.123,.026,.09).lerp(Vector3.ONE*flutter,dusk_mix))
 		wisps.multimesh.set_instance_transform(i,Transform3D(basis,p))
 
 var pond_event:Node3D
@@ -277,6 +292,7 @@ var wisps:MultiMeshInstance3D
 var walk_index=0
 var stage=1
 var gust_time=0.
+var dusk_mix=0.
 
 func pigment(kind):
 	if not paint_sets.has(kind):
@@ -299,6 +315,9 @@ func detail_level(level,light):
 			pair[0].visibility_range_end_margin=.0
 			pair[1].visibility_range_begin_margin=.0
 	stage=level
+	dusk_mix=light
+	lanes.set_shader_parameter("dusk",light)
+	wisps.material_override.emission_energy_multiplier=light*2.35
 	lanes.set_shader_parameter("detail",float(level>0))
 	for mat in paint_sets.values():
 		mat.set_shader_parameter("detail",float(level>0))
@@ -420,7 +439,9 @@ func gardens():
 		leaves.set_instance_color(i,Color("ffacae") if i%3 else Color("fff0b8"))
 	wisps=MultiMeshInstance3D.new()
 	wisps.multimesh=leaves
-	wisps.material_override=stone
+	wisps.material_override=stone.duplicate()
+	wisps.material_override.emission_enabled=true
+	wisps.material_override.emission=Color("ffcd6a")
 	wisps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	street.add_child(wisps)
 
@@ -485,7 +506,7 @@ func promenade(game,dt):
 		if not actor.visible: continue
 		var local=actor.global_position-game.WINDBELL_ORIGIN
 		var human=i>=7 and i<12
-		var selected=(i<7 and game.visit_pet==i) or (i>=12 and game.target_id==i-11)
+		var selected=(human and game.life.approach_id==i-3) or (i<7 and game.visit_pet==i) or (i>=12 and game.target_id==i-11)
 		if selected:
 			var toward=game.hero.position-actor.global_position
 			actor.rotation.y=lerp_angle(actor.rotation.y,atan2(toward.x,toward.z),minf(1.,dt*5.))
@@ -605,4 +626,29 @@ func batch_costume(actor,key,human):
 	combined_mat.vertex_color_use_as_albedo=true
 	combined_mat.roughness=.91
 	outfit_mesh.material_override=combined_mat
+
+
+func ranger(parent):
+	var root=joint(parent)
+	shadow(root,.49)
+	var body=joint(root)
+	var model=preload("res://assets/models/pets/ranger.glb").instantiate()
+	body.add_child(model)
+	var rig={}
+	for mesh in model.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override=get_pet_mat()
+		rig[str(mesh.name)]=mesh
+	root.set_meta("ranger_rig",rig)
+	return root
+
+func stride(actor,phase,moving,time):
+	var rig=actor.get_meta("ranger_rig")
+	var swing=sin(phase)*.56 if moving else 0.
+	actor.get_child(1).position.y=absf(swing)*.13 if moving else .015*sin(time*2.4)
+	rig.BootL.rotation.x=swing
+	rig.BootR.rotation.x=-swing
+	rig.ArmL.rotation.x=-swing*.78+.049*sin(time*2.)
+	rig.ArmR.rotation.x=swing*.78-.049*sin(time*2.)
+	rig.Hat.rotation.z=.028*sin(time*1.81)
+	rig.Hat.position.y=.012*sin(time*3.)
 
