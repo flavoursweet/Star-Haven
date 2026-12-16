@@ -44,6 +44,7 @@ func setup(game):
 		pet.scale=Vector3.ONE*.92
 		homes.append(origin)
 		guests.append(pet)
+		g.art.register_pet_lod(pet)
 		var toy=g.art.joint(g.art.creatures)
 		if i==0:
 			g.art.orb(toy,Vector3.ZERO,Vector3.ONE*.135,"ff8c29",10)
@@ -90,11 +91,12 @@ func object_at(id):
 	return g.art.villagers[id-4]
 
 func target_pos(id):
+	if id>=13: return g.wb_world(g.art.STOPS[id-5][1])
 	if id>=9: return g.wb_world(g.art.STOPS[id-8][1])
 	return object_at(id).global_position
 
 func caption(id):
-	if id>=9: return ["进入研究所","进入爪印诊所","登上钟楼","果香集市 · 购买"][id-9]
+	if id>=9: return ["进入研究所","进入爪印诊所","登上钟楼","果香集市 · 购买","和伙伴抛球","在花园休息"][id-9]
 	if id<4: return ("玩耍 · " if id in journal.pals else "观察 · ")+journal.VISITORS[id][0]
 	return ["栗安的委托","梅子的果摊","诺尔的夜曲","芙萝的茶会","巡游员的消息"][id-4]
 
@@ -128,7 +130,7 @@ func closest():
 	if g.hero.position.distance_to(g.WINDBELL_ORIGIN)>39: return -1
 	var id=-1
 	var score=INF
-	for i in 13:
+	for i in 15:
 		if i<4 and not guests[i].visible: continue
 		var d=g.hero.position.distance_to(target_pos(i))
 		if d<score and d<(2.35 if i>=9 else 2.12):
@@ -148,7 +150,9 @@ func activate(id):
 	action.hide()
 	g.touch_input.reset()
 	ui.joystick.reset()
-	if id>=9 and id<=11:
+	if id>=13:
+		g.leisure.start(id)
+	elif id>=9 and id<=11:
 		rooms.enter(id-8)
 	elif id==12:
 		pages.job(3)
@@ -171,7 +175,7 @@ func tick(dt):
 			return
 		elif g.route.is_empty(): approach_id=-1
 	nearby=closest()
-	action.visible=nearby>=0
+	action.visible=nearby>=0 and not g.leisure.active
 	if nearby>=0: action.text=caption(nearby)+("   E" if not ui.touch_ui_active else "")
 	if not g.art.creatures.visible: return
 	hint_timer-=dt

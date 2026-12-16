@@ -396,6 +396,7 @@ func animate(time,dt):
 		w.get_child(0).rotation.z=sin(time*19+i)
 		w.get_child(1).rotation.z=-sin(time*19+i)
 	for i in pennants.size():
+		if not pennants[i].is_visible_in_tree(): continue
 		pennants[i].rotation.x=0.19+0.22*sin(time*3+i*0.72)
 
 
@@ -512,6 +513,7 @@ func animate_pets(time:float):
 		if not ref_obj:
 			pet_rigs.remove_at(i)
 			continue
+		if not ref_obj.is_visible_in_tree() or not ref_obj.get_child(1).get_child(0).visible: continue
 		var kind:int=entry[1]
 		var rig:Dictionary=entry[2]
 		var ph:float=time+float(i)*1.17

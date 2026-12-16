@@ -27,6 +27,7 @@ func enter(id):
 	if g.mode!="island" or id not in [1,2,3]: return
 	index=id
 	g.mode="room"
+	g.set_outside_paused(true)
 	g.notice=0
 	g.clear_intent()
 	g.touch_input.reset()
@@ -150,6 +151,7 @@ func leave():
 	g.camera.fov=55
 	g.camera.far=camera_far
 	g.mode="island"
+	g.set_outside_paused(false)
 	ui.world.show()
 	g.touch_input.reset()
 	g.update_view(0)

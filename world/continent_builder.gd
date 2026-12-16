@@ -24,6 +24,7 @@ const GLB_PATHS := {
 	"stall": "res://assets/models/phase2/town_market_stall.glb",
 	"arch": "res://assets/models/phase2/town_plaza_arch.glb",
 	"windmill": "res://assets/models/windbell/mill.glb",
+	"outlying_mill": "res://assets/models/windbell/mill_lite.glb",
 	"sails": "res://assets/models/windbell/sails.glb",
 	"tree_oak": "res://assets/models/phase2/fairytale_tree_oak.glb",
 	"tree_pine": "res://assets/models/phase2/fairytale_tree_pine.glb",
@@ -43,8 +44,10 @@ var landmarks_root: Node3D
 var sky_realm_node: Node3D
 var sky_crystal_nodes: Array[Node3D] = []
 var town_windmill: Node3D
+var town_sails: Node3D
 var windmill_blades: Array[Node3D] = []
-var beacon_light: OmniLight3D
+var active_region := ""
+var bridges_node: Node3D
 
 
 func _init() -> void:
@@ -52,15 +55,13 @@ func _init() -> void:
 	terrain_mat.shader = TERRAIN_SHADER
 	water_mat = ShaderMaterial.new()
 	water_mat.shader = WATER_SHADER
-	for key in GLB_PATHS.keys():
-		var path: String = GLB_PATHS[key]
-		if ResourceLoader.exists(path):
-			glb_scenes[key] = load(path) as PackedScene
 
 
 func _spawn_glb(parent: Node3D, key: String, pos: Vector3, rot_y: float = 0.0, scl: Vector3 = Vector3.ONE) -> Node3D:
-	if not glb_scenes.has(key) or glb_scenes[key] == null:
-		return null
+	if not glb_scenes.has(key):
+		var path: String = GLB_PATHS[key]
+		if not ResourceLoader.exists(path): return null
+		glb_scenes[key] = load(path) as PackedScene
 	var inst := (glb_scenes[key] as PackedScene).instantiate() as Node3D
 	inst.position = pos
 	inst.rotation.y = rot_y
@@ -139,7 +140,7 @@ func build_global_world(parent: Node3D) -> Node3D:
 	_build_macro_continent_lod()
 	_build_water_bodies()
 	_build_bridges()
-	_build_all_landmarks()
+	load_region("windbell_plains")
 	return world_root
 
 
@@ -244,7 +245,7 @@ func _build_water_bodies() -> void:
 
 
 func _build_bridges() -> void:
-	var bridges_node := Node3D.new()
+	bridges_node = Node3D.new()
 	bridges_node.name = "Bridges"
 	world_root.add_child(bridges_node)
 
@@ -261,7 +262,7 @@ func _build_bridges() -> void:
 		root.rotation.y = -ang
 		bridges_node.add_child(root)
 
-		if br["name"] == "星辉吊桥" and glb_scenes.has("drawbridge"):
+		if br["name"] == "星辉吊桥" and ResourceLoader.exists(GLB_PATHS.drawbridge):
 			_spawn_glb(root, "drawbridge", Vector3.ZERO, 0.0, Vector3.ONE)
 		else:
 			var deck_col := "dfd8cc" if br["name"] in ["星辉吊桥", "风铃石桥", "樱溪拱桥"] else ("52434c" if br["name"] == "熔岩黑曜桥" else "a97648")
@@ -283,20 +284,40 @@ func _build_bridges() -> void:
 		root.add_child(sb)
 
 
-func _build_all_landmarks() -> void:
-	_build_starlight_castle()
-	_build_stardew_town()
-	_build_windbell_outer_hills()
-	_build_glimmerwood_landmark()
-	_build_mirror_moon_landmark()
-	_build_sakura_valley_landmark()
-	_build_coral_coast_landmark()
-	_build_starry_ruins_landmark()
-	_build_everfrost_landmark()
-	_build_volcano_landmark()
-	_build_dragonspine_landmark()
-	_build_sky_sanctuary_landmark()
+# Keep a shared coarse horizon and crossing surfaces. Regional models and
+# animation targets only live while their region is active.
+func load_region(id: String) -> void:
+	if active_region == id: return
+	for node in landmarks_root.get_children():
+		landmarks_root.remove_child(node)
+		node.queue_free()
+	glb_scenes.clear()
+	windmill_blades.clear()
+	sky_crystal_nodes.clear()
+	sky_realm_node = null
+	active_region = id
+	match id:
+		"windbell_plains": _build_windbell_outer_hills()
+		"starlight_castle": _build_starlight_castle()
+		"stardew_town": _build_stardew_town()
+		"glimmerwood_forest": _build_glimmerwood_landmark()
+		"mirror_moon_lake": _build_mirror_moon_landmark()
+		"sakurafall_valley": _build_sakura_valley_landmark()
+		"coral_coast": _build_coral_coast_landmark()
+		"starry_ruins": _build_starry_ruins_landmark()
+		"everfrost_peaks": _build_everfrost_landmark()
+		"blazing_caldera": _build_volcano_landmark()
+		"dragonspine_mountains": _build_dragonspine_landmark()
+		"aetherial_sky_sanctuary": _build_sky_sanctuary_landmark()
+	if id == "stardew_town":
+		_spawn_glb(landmarks_root.get_child(0), "castle", Vector3(0, Height.CASTLE_PLATEAU_Y-Height.TOWN_Y, Height.CASTLE_XZ.y-Height.TOWN_XZ.y))
 
+func update_crossings(player: Vector3, tier: int) -> void:
+	for bridge in bridges_node.get_children():
+		bridge.visible = player.distance_squared_to(bridge.position) < [13225., 25600., 62500.][tier]
+	for key in ["MirrorMoonLakeWater","CastleMoatWater","VolcanoCalderaLava"]:
+		var water := world_root.get_node(key) as Node3D
+		water.visible = player.distance_squared_to(water.position) < 62500.
 
 func _make_region_root(region_id: String, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
@@ -392,10 +413,13 @@ func _build_windbell_outer_hills() -> void:
 		[Vector2(18.0, -56.0), -0.25, 0.96],
 	]:
 		var off: Vector2 = cfg[0]
+		if off.x == -23.0 and town_windmill:
+			windmill_blades.append(town_sails)
+			continue
 		var wx: float = Height.WINDBELL_HUB_XZ.x + off.x
 		var wz: float = Height.WINDBELL_HUB_XZ.y + off.y
 		var wy := Height.sample_ground_height(wx, wz)
-		var mill := _spawn_glb(root, "windmill", Vector3(off.x, wy, off.y), float(cfg[1]), Vector3.ONE * float(cfg[2]))
+		var mill := _spawn_glb(root, "windmill" if off.x == -23.0 else "outlying_mill", Vector3(off.x, wy, off.y), float(cfg[1]), Vector3.ONE * float(cfg[2]))
 		if mill:
 			if off.x == -23.0: town_windmill=mill
 			var bl := _spawn_glb(mill,"sails",Vector3(0,9.4,3.15),0.,Vector3.ONE)
@@ -405,6 +429,7 @@ func _build_windbell_outer_hills() -> void:
 				part.material_override=timber
 			if bl:
 				windmill_blades.append(bl)
+				if off.x == -23.0: town_sails=bl
 
 	# Warm Street Lanterns guiding the road from Windbell Clearing northeast to Stardew Town
 	for lpt: Vector2 in [Vector2(24.0, -16.0), Vector2(52.0, -36.0), Vector2(82.0, -58.0), Vector2(108.0, -76.0)]:
@@ -628,7 +653,7 @@ func build_chunk(coord: Vector2i, grass_density: float = 0.75) -> Node3D:
 func _populate_chunk_foliage(chunk: Node3D, coord: Vector2i, x0: float, z0: float, density: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(coord)
-	var use_glb_trees := glb_scenes.has("tree_oak") and Vector2(x0 + 50.0, z0 + 50.0).distance_to(Vector2(-45.0, 120.0)) < 310.0
+	var use_glb_trees := density > 0.8 and ResourceLoader.exists(GLB_PATHS.tree_oak) and Vector2(x0 + 50.0, z0 + 50.0).distance_to(Vector2(-45.0, 120.0)) < 310.0
 	var attempts := int(roundf((15.0 if use_glb_trees else 28.0) * clampf(density, 0.3, 1.0)))
 
 	var trunks: Array[Transform3D] = []
@@ -641,7 +666,7 @@ func _populate_chunk_foliage(chunk: Node3D, coord: Vector2i, x0: float, z0: floa
 		var p2 := Vector2(wx, wz)
 
 		# Keep starter Windbell hub, Castle courtyard, Town plaza, Royal Avenue vista, and roads clear!
-		if p2.distance_to(Height.WINDBELL_HUB_XZ) < 44.0:
+		if p2.distance_to(Height.WINDBELL_HUB_XZ) < 53.0:
 			continue
 		if p2.distance_to(Height.CASTLE_XZ) < 82.0:
 			continue
@@ -725,13 +750,12 @@ func _populate_chunk_foliage(chunk: Node3D, coord: Vector2i, x0: float, z0: floa
 
 func unload_chunk(_coord: Vector2i, payload) -> void:
 	if payload is Node and is_instance_valid(payload):
+		if payload.get_parent(): payload.get_parent().remove_child(payload)
 		payload.queue_free()
 
 
 func animate(elapsed: float) -> void:
-	if sky_realm_node:
-		var base_y := float(Layout.get_region("aetherial_sky_sanctuary")["base_elevation"])
-		sky_realm_node.position.y = base_y + sin(elapsed * 0.55) * 2.4
+	# The playable deck stays aligned with the navigation plane.
 	for i in sky_crystal_nodes.size():
 		var c := sky_crystal_nodes[i]
 		if is_instance_valid(c):

@@ -2,7 +2,78 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode=True
 from town_kit import *
+
+# blender --background --factory-startup --python tools/town.py -- --lite
+# Keep the original high-detail assets intact when building mobile variants.
+lite='--lite' in sys.argv
+if lite:
+    import town_kit as kit
+    def save(name,smooth_above=None):
+        if name in ['clinic','institute','roses']:
+            kit.save(name+'_lite',smooth_above)
+        else:
+            verts.clear();faces.clear();colors.clear()
+    def ball(x,y,z,a,b,d,c,n=8,rot=0):
+        kit.ball(x,y,z,a,b,d,c,6 if max(a,b,d)<.28 else 10,rot)
+    def flowerbox(x,y,z,w):
+        box(x,y+.19,z,w,.38,.52,oak)
+        box(x,y+.32,z,w+.08,.07,.58,sand)
+        for i in range(6):
+            u=x+w*(i-2.5)/6
+            ball(u,y+.46,z,w*.15,.24,.32,['498444','6baf43','2c7a4d'][i%3])
+            for j in range(2):
+                disc(u+.09*j,y+.56+.09*sin(5*i+j),z+.29,.118,[ivory,'ff7193',gold][(i+j)%3],.035,6)
+    def street_garden():
+        # A low arc of planted beds framing the reading seat and four corner pots.
+        for s in [-1,1]:
+            for i in range(8):
+                x=s*(1.63+i*.395)
+                z=-2.33+.055*i*i
+                cyl(x,0,z,.36,.32,oak,.426,9)
+                cyl(x,.28,z,.437,.07,sand,n=9)
+                ball(x,.49,z,.49,.34,.49,['46934e','82b651'][i%2])
+                for j in range(3):
+                    a=j*2.4+i
+                    u=x+.26*cos(a); v=z+.26*sin(a)
+                    for m in range(5):
+                        b=m*tau/5
+                        face([(u,.79,v),(u+.214*cos(b),.88,v+.214*sin(b)),(u+.214*cos(b+.97),.88,v+.214*sin(b+.97))],['ff698d',ivory,'ecc0fb'][i%3])
+                    cyl(u,.79,v,.063,.06,shine,n=6)
+        for j in range(9):
+            a=j*2.4
+            cyl(2.73*cos(a),.02,1.38*sin(a),.31,.035,cream,n=9)
+        kit.save('petal_garden')
+    street_garden()
+    # Agility hoops along the edge of the play lawn. The middle remains walkable.
+    for j in range(3):
+        x=(j-1)*1.9
+        for s in [-1,1]:
+            cyl(x+s*.75,0,0,.14,.13,oak,n=8)
+            cyl(x+s*.75,.13,0,.068,.57,ivory,n=8)
+        trim(x,.68,0,.75,.125,[mint,red,gold][j])
+        bell(x,1.545,.026,.163)
+    kit.save('agility')
+    for j in range(5):
+        x=(j-2)*.58
+        ball(x,.32,0,.61,.36+.043*sin(j),.39,['4b9a53','77b34e','88c654'][j%3])
+        for s in [-1,1]:
+            for i in range(4):
+                a=i*1.571
+                u=x+.09*cos(a); y=.59+.081*sin(j*5)
+                v=s*.285
+                face([(x,y,v),(u,y+.106*sin(a),v+s*.095),(x-.122*sin(a),y+.106*cos(a),v+s*.095)],['ff82ab','fdf1ab',ivory][j%3])
+    kit.save('hedge_lite')
+    for j in range(18):
+        x=1.12*sin(7*j); z=.81*cos(2.3*j)
+        for k in range(3):
+            face([(x-.058,0,z),(x+.058,0,z),(x+.16*cos(k*2),.24+.09*sin(j),z+.147*sin(k*2))],['84bc43','aec956','cee26b'][k])
+        if j%3==0:
+            for i in range(5):
+                a=i*tau/5
+                face([(x,.24,z),(x+.15*cos(a),.32,z+.15*sin(a)),(x+.15*cos(a+1.),.32,z+.15*sin(a+1.))],ivory if j%2 else gold)
+    kit.save('clover_lite')
 
 def timberwork(w,h,z,lab,clinic,roof):
     # Dressed blocks, pilasters, marquetry, stained glass and hanging signs.
@@ -124,6 +195,11 @@ def timberwork(w,h,z,lab,clinic,roof):
                 x,nz,y=verts[i];verts[i]=(-s*nz,s*x+.48,y)
 
 def shingles(s,cx,cy,a,l,roof,i):
+    if lite:
+        box(cx,cy+.102,0,l+.14,.29,6.85,roof[i%len(roof)],a)
+        box(cx,cy+.042,3.412,l+.046,.423,.233,roof[1],a)
+        box(cx,cy-.087,3.544,l+.047,.064,.046,gold if roof==teals else sand,a)
+        return
     # Sloping, overlapping tiles with rounded exposed ends.
     u=V((cos(a),sin(a),0));v=V((-s*sin(a),s*cos(a),0))
     for j in range(12):
@@ -205,7 +281,11 @@ def house(name,roof,accent,lab=False,clinic=False):
             for hi in range(-4,5):
                 ball(hi*.34,3.52-.24*cos(hi*.35),z+.30,.19,.17,.16,'428c45' if hi%2 else '65ac46',6)
                 if hi%2==0: ball(hi*.34,3.54-.24*cos(hi*.35),z+.42,.08,.08,.08,'ffd454' if hi%4 else 'ff85a2',6)
-    timberwork(w,h,z,lab,clinic,roof)
+    if lite:
+        for side in [-1,1]:
+            box(side*(w-.08),h*.5,z+.074,.22,h,.24,oak)
+            box(side*(w-.66),h-.63,z+.06,1.26,.16,.23,oak,-side*.73)
+    else: timberwork(w,h,z,lab,clinic,roof)
     save(name)
 teals=['349c8e','50b398','3aa493','278882']
 reds=['c64d44','df6043','ec7855','ce553c']

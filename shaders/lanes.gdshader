@@ -17,10 +17,10 @@ void fragment(){
     vec2 p=(UV-.5)*84.;
     vec2 q=p+vec2(0.,2.);
     float d=length(q);
-    float lane=min(abs(p.x)-mix(4.5,2.35,smoothstep(10.,21.,-p.y)),abs(p.y-2.)-2.45);
+    float lane=min(abs(p.x)-mix(4.86,2.78,smoothstep(10.,21.,-p.y)),abs(p.y-2.)-2.45);
     lane=min(lane,min(abs(p.y+18.)-1.89,abs(p.y-16.)-1.85));
     lane=min(lane,min(abs(p.x+19.),abs(p.x-17.))-1.64);
-    lane=min(lane,d-8.7);
+    lane=min(lane,d-9.13);
     // Warm cobblestone apron under the Fruit Bazaar stalls (x: 4.5..10.8, z: 0.6..12.6)
     vec2 baz=abs(p-vec2(7.6,6.6))-vec2(3.15,6.0);
     float baz_d=length(max(baz,0.))+min(max(baz.x,baz.y),0.);
@@ -28,6 +28,11 @@ void fragment(){
     // Cozy stone path skirting the east & south bank of Lotus Pond (-18, 10)
     float pond_ring=length(p-vec2(-16.0,11.6))-4.35;
     lane=min(lane,pond_ring);
+    // Round the paved approach into the borders of the two new lawns.
+    float lawn=length((p-vec2(14.,8.))*vec2(.83,1.));
+    float bower=length((p-vec2(-9.,11.))*vec2(.79,1.));
+    lane=max(lane,3.46-lawn);
+    lane=max(lane,2.31-bower);
     if (lane>.45 || length(p)>36.) discard;
     vec2 t=p/vec2(.586,.364);
     float n=noise(p*1.87);

@@ -25,6 +25,14 @@ func is_valid_chunk(coord: Vector2i) -> bool:
 	return coord.x >= -HALF_GRID and coord.x < HALF_GRID and coord.y >= -HALF_GRID and coord.y < HALF_GRID
 
 
+func release_all(on_unload: Callable) -> void:
+	for coord in active_chunks:
+		on_unload.call(coord,active_chunks[coord])
+	active_chunks.clear()
+	load_queue.clear()
+	current_center=Vector2i(9999,9999)
+
+
 func update_focus(player_pos: Vector3, radius: int, on_unload: Callable = Callable()) -> void:
 	var previous_radius := view_radius
 	view_radius = maxi(1, radius)

@@ -171,7 +171,7 @@ func build(g):
 	world=rect(Control.new(),base,0,0,1280,720)
 	for i in range(1,4):
 		var tag=button(world,"    "+NAMES[i],0,0,114,36,game.approach.bind(i),"19394cee",WHITE,16)
-		badge(tag,6,2,30,i)
+		portrait(tag,i,6,2,30)
 		tags.append(tag)
 	var loc=panel(world,26,23,286,98,"122f41e9",24,"ffffff6a",2,6)
 	badge(loc,11,18,56,-1)
@@ -273,7 +273,7 @@ func world_map_modal():
 	var r_dungeon=mk_wrap.call(264,74,"箱庭 / 洞穴 / 副本预留")
 
 	var active_rid := [game.current_region_id]
-	var tp_btn=button(detail,"快速传送至该区域",22,372,362,46,func(): game.teleport_to_region(active_rid[0]),GOLD,INK,17)
+	var tp_btn=button(detail,"快速传送至该区域",22,372,362,46,func(): game.request_teleport(active_rid[0]),GOLD,INK,17)
 
 	var legend_box=panel(detail,18,430,370,68,"e9dfc5",14,"d5c7a3",1)
 	var legend_txt=Label.new()
@@ -586,7 +586,7 @@ func popup_number(side,word,tone,delay,y_off=0.0,big=false):
 
 
 func town_guide():
-	var page=modal(750,495)
+	var page=modal(750,565)
 	label(page,"风铃小镇   /   漫游指南",35,24,370,45,26,INK,true,0)
 	button(page,"小镇手记",467,24,139,42,game.notes,GOLD,INK,16)
 	label(page,"点地名自动步行。到研究所、诊所或钟楼门前，点右下角按钮进入。",36,72,680,34,16,MINT,false,0)
@@ -595,14 +595,14 @@ func town_guide():
 		var x=36+i%2*348
 		var y=125+floori(i/2.)*70
 		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,55,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
-	label(page,"想切磋？去找带名字的星灵。",36,418,273,38,16,INK,true,0)
+	label(page,"想切磋？去找带名字的星灵。",36,488,273,38,16,INK,true,0)
 	for k in range(1,4):
-		var btn=button(page,NAMES[k],308+(k-1)*139,415,128,44,game.find_pet.bind(k),GOLD,INK,16)
+		var btn=button(page,NAMES[k],308+(k-1)*139,485,128,44,game.find_pet.bind(k),GOLD,INK,16)
 		btn.disabled=not game.wild[k].visible
 
 func town_notes():
 	var page=modal(824,558)
-	var hints=["到钟楼背后找找","穿过樱树下的小巷","绕到红色货棚背后","沿西巷走到转角","出南门向东看","蓝顶小屋附近","温室旁边的花径","去东边的果园","沿着池边的石径走","路口能看见钟楼","北坡吹来薄荷的清香","睡莲池北侧","南门内侧的大道","顺着北门的路走","卖苹果的长街"]
+	var hints=["到钟楼背后找找","穿过樱树下的小巷","绕到红色货棚背后","沿西巷走到转角","出南门向东看","蓝顶小屋附近","温室旁边的花径","追球草坪东边","沿着池边的石径走","路口能看见钟楼","北坡吹来薄荷的清香","睡莲池北侧","南门内侧的大道","顺着北门的路走","卖苹果的长街"]
 	var done=0
 	for i in hints.size():
 		var id="wb25_%02d"%i

@@ -38,30 +38,39 @@ func _gui_input(event: InputEvent) -> void:
 		map_clicked.emit()
 
 
-func _w2m(w: Vector2) -> Vector2:
-	var c := size * 0.5
-	var scale_px := (minf(size.x, size.y) * 0.5) / VIEW_RADIUS_M
-	return c + (w - player_xz) * scale_px
+var towns: SubViewport
+var whole: SubViewport
 
+# Bake both static layers once. Movement only changes the crop and heading overlay.
+func _plate(is_town: bool) -> SubViewport:
+	var layer=SubViewport.new()
+	layer.disable_3d=true
+	layer.size=Vector2i(352,352) if is_town else Vector2i(576,576)
+	layer.render_target_update_mode=SubViewport.UPDATE_ONCE
+	add_child(layer)
+	var canvas=Node2D.new()
+	layer.add_child(canvas)
+	canvas.draw.connect(_paint_town.bind(canvas) if is_town else _paint_world.bind(canvas))
+	return layer
 
-func _r2m(r: float) -> float:
-	return r * (minf(size.x, size.y) * 0.5) / VIEW_RADIUS_M
+func _w2m(w:Vector2) -> Vector2:
+	return Vector2(288,288)+w*_r2m(1.)
 
+func _r2m(r:float) -> float:
+	return r*73./VIEW_RADIUS_M
 
-func _draw() -> void:
-	var rect := Rect2(Vector2.ZERO, size)
-	var center := size * 0.5
-	draw_rect(rect, Color("155275"), true)
-
+func _paint_world(canvas:Node2D):
+	var rect=Rect2(0,0,576,576)
+	canvas.draw_rect(rect,Color("155275"))
 	# Continent polygon
 	var land_pts := PackedVector2Array()
 	for p in Layout.CONTINENT_OUTLINE:
 		land_pts.append(_w2m(p))
-	draw_colored_polygon(land_pts, Color("84c06a"))
+	canvas.draw_colored_polygon(land_pts, Color("84c06a"))
 
 	# Offshore islets
 	for isl in Layout.OFFSHORE_ISLETS:
-		draw_circle(_w2m(isl["center"]), _r2m(isl["radius"]), isl["color"])
+		canvas.draw_circle(_w2m(isl["center"]), _r2m(isl["radius"]), isl["color"])
 
 	# Ground region washes
 	for r in Layout.REGIONS:
@@ -69,27 +78,27 @@ func _draw() -> void:
 			continue
 		var c := _w2m(r["center"])
 		var col: Color = r["color"]
-		draw_circle(c, _r2m(float(r["radius"]) * 0.65), Color(col.r, col.g, col.b, 0.55))
+		canvas.draw_circle(c, _r2m(float(r["radius"]) * 0.65), Color(col.r, col.g, col.b, 0.55))
 
 	# Lake & Moat
-	draw_circle(_w2m(Vector2(-270.0, -150.0)), _r2m(74.0), Color("42c5e6"))
-	draw_arc(_w2m(Vector2(0.0, -35.0)), _r2m(62.0), 0, TAU, 32, Color("58d5f0"), 2.5, true)
+	canvas.draw_circle(_w2m(Vector2(-270.0, -150.0)), _r2m(74.0), Color("42c5e6"))
+	canvas.draw_arc(_w2m(Vector2(0.0, -35.0)), _r2m(62.0), 0, TAU, 32, Color("58d5f0"), 2.5, true)
 
 	# Rivers
 	for rv in Layout.RIVERS:
 		var pts := PackedVector2Array()
 		for p in rv["points"]:
 			pts.append(_w2m(p))
-		draw_polyline(pts, rv["color"], 2.2, true)
+		canvas.draw_polyline(pts, rv["color"], 2.2, true)
 
 	# Roads & Bridges
 	for rd in Layout.ROADS:
 		var pts := PackedVector2Array()
 		for p in rd["points"]:
 			pts.append(_w2m(p))
-		draw_polyline(pts, Color("fff0c4d0"), 2.0 if rd["main"] else 1.3, true)
+		canvas.draw_polyline(pts, Color("fff0c4d0"), 2.0 if rd["main"] else 1.3, true)
 	for br in Layout.BRIDGES:
-		draw_circle(_w2m(br["pos"]), 2.8, Color("ffd275"))
+		canvas.draw_circle(_w2m(br["pos"]), 2.8, Color("ffd275"))
 
 	# Region pins
 	for r in Layout.REGIONS:
@@ -97,10 +106,44 @@ func _draw() -> void:
 			continue
 		var rc := _w2m(r["center"])
 		if rect.grow(8).has_point(rc):
-			draw_circle(rc, 3.6, Color("133046"))
-			draw_circle(rc, 2.4, r["accent"])
+			canvas.draw_circle(rc, 3.6, Color("133046"))
+			canvas.draw_circle(rc, 2.4, r["accent"])
 
-	if town and player_xz.distance_to(Vector2(-145,255))<37: draw_town(center)
+
+func _paint_town(canvas:Node2D):
+	var c=Vector2(176,176)
+	canvas.draw_rect(Rect2(0,0,352,352),Color("589575"))
+	for x in [0,-19,17]:
+		canvas.draw_line(c+Vector2(x,-36)*2.17,c+Vector2(x,36)*2.17,Color("ebc997"),15. if x==0 else 7.)
+	for y in [2,-18,16]:
+		canvas.draw_line(c+Vector2(-36,y)*2.17,c+Vector2(36,y)*2.17,Color("ebc997"),9.)
+	canvas.draw_circle(c+Vector2(0,-4.34),19.,Color("ffe1ab"))
+	canvas.draw_circle(c+Vector2(0,-4.34),6.,Color("389fcb"))
+	canvas.draw_circle(c+Vector2(-18,10)*2.17,8.,Color("65d8ed"))
+	for b in town.bounds:
+		if b[1].x<1.6 or b[1].y<1.: continue
+		if b[0]==Vector2(-18,10) or b[0]==Vector2(0,-2): continue
+		canvas.draw_set_transform(c+b[0]*2.17,-b[2])
+		var rect=Rect2(-b[1]*2.17,b[1]*4.34)
+		canvas.draw_rect(rect,Color("b76551") if b[0].x>0 else Color("18636f"))
+		canvas.draw_rect(rect,Color("ffeabd"),false,.85)
+	canvas.draw_set_transform(Vector2.ZERO)
+	for i in [1,2,3,4,6,7,8,9]:
+		var p=town.STOPS[i][1]
+		var q=c+Vector2(p.x,p.z)*2.17
+		canvas.draw_circle(q,3.5,Color("754834"))
+		canvas.draw_circle(q,2.6,Color("ffdc62" if i<8 else "93fff6"))
+
+func _draw() -> void:
+	var center := size * 0.5
+	var origin := Vector2(-145,255)
+	if town and player_xz.distance_to(origin)<37:
+		if not towns: towns=_plate(true)
+		draw_texture(towns.get_texture(),center-Vector2(176,176)+(origin-player_xz)*2.17)
+		draw_rect(Rect2(0,size.y-19,size.x,19),Color("17385497"))
+	else:
+		if not whole: whole=_plate(false)
+		draw_texture(whole.get_texture(),center-_w2m(player_xz))
 	# Camera view cone
 	var look_dir := Vector2(-sin(camera_orbit), -cos(camera_orbit))
 	var cone_a := look_dir.rotated(-0.42) * 26.0
@@ -129,28 +172,3 @@ func _draw() -> void:
 	if font_bold:
 		draw_string(font_bold, Vector2(size.x - 20, 16), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffdf89"))
 		draw_string(font_bold, Vector2(6, size.y - 6), "点击展开", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("fffbeec8"))
-
-func draw_town(center):
-	var c=center+(Vector2(-145,255)-player_xz)*2.17
-	draw_rect(Rect2(Vector2.ZERO,size),Color("589575"))
-	for x in [0,-19,17]:
-		draw_line(c+Vector2(x,-36)*2.17,c+Vector2(x,36)*2.17,Color("ebc997"),15. if x==0 else 7.)
-	for y in [2,-18,16]:
-		draw_line(c+Vector2(-36,y)*2.17,c+Vector2(36,y)*2.17,Color("ebc997"),9.)
-	draw_circle(c+Vector2(0,-4.34),19.,Color("ffe1ab"))
-	draw_circle(c+Vector2(0,-4.34),6.,Color("389fcb"))
-	draw_circle(c+Vector2(-18,10)*2.17,8.,Color("65d8ed"))
-	for b in town.bounds:
-		if b[1].x<1.6 or b[1].y<1.: continue
-		if b[0]==Vector2(-18,10) or b[0]==Vector2(0,-2): continue
-		draw_set_transform(c+b[0]*2.17,-b[2])
-		var rect=Rect2(-b[1]*2.17,b[1]*4.34)
-		draw_rect(rect,Color("b76551") if b[0].x>0 else Color("18636f"))
-		draw_rect(rect,Color("ffeabd"),false,.85)
-	draw_set_transform(Vector2.ZERO)
-	for i in [1,2,3,4,6,7]:
-		var p=town.STOPS[i][1]
-		var q=c+Vector2(p.x,p.z)*2.17
-		draw_circle(q,3.5,Color("754834"))
-		draw_circle(q,2.6,Color("ffdc62"))
-	draw_rect(Rect2(0,size.y-19,size.x,19),Color("17385497"))

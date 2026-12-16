@@ -22,6 +22,7 @@ var env=Environment.new()
 var sun=DirectionalLight3D.new()
 var sky_mat=ShaderMaterial.new()
 var art=Art.new()
+var leisure=preload("res://world/leisure.gd").new()
 var life=preload("res://world/town_life.gd").new()
 var ui=HUD.new()
 var quality=QualityMgr.new()
@@ -79,6 +80,11 @@ var fps_ui_timer=0.0
 var on_sky_realm=false
 var explore_target_id=""
 var saved_explore=[]
+var fading=false
+var chunk_tier=-1
+var crossing_clock=0.
+var outside_paused=false
+var exit_margin=0.035
 
 
 func wb_world(local_pos:Vector3)->Vector3:
@@ -102,6 +108,7 @@ func _ready():
 	add_child(windbell_hub)
 	art.mill_model=continent.town_windmill
 	art.park(windbell_hub,true)
+	continent.town_windmill.reparent(art.street,true)
 	register_world_entities()
 	explore.build(self,registry,saved_explore)
 	build_grid()
@@ -123,13 +130,14 @@ func _ready():
 	add_child(camera)
 	camera.current=true
 	camera.fov=55
+	if quality.touch_device: pitch=.485
 	camera.near=0.35
 	camera.far=1900.0
 	add_child(ui)
 	ui.build(self)
+	leisure.g=self
 	life.setup(self)
 	new_buddy()
-	_sync_stream_chunks(true)
 	focus=hero.position+Vector3.UP*1.5
 	update_view(0.0)
 	update_tags()
@@ -156,8 +164,15 @@ func sample_stand_y(x:float,z:float)->float:
 
 func _sync_stream_chunks(immediate:bool=false):
 	var cfg=quality.get_preset()
+	if chunk_tier!=quality.current_tier:
+		chunks.release_all(continent.unload_chunk)
+		chunk_tier=quality.current_tier
+		explore.draw_distance=[19.,34.,60.][chunk_tier]
+		immediate=true
+	explore.update_area(hero.position,immediate)
+	if immediate: continent.update_crossings(hero.position,chunk_tier)
 	chunks.update_focus(hero.position,cfg["chunk_radius"],continent.unload_chunk)
-	var budget=16 if immediate else 2
+	var budget=9 if immediate and not quality.touch_device else 1
 	chunks.step_budgeted_loads(budget,func(coord:Vector2i): return continent.build_chunk(coord,cfg["grass_density"]))
 
 
@@ -334,6 +349,7 @@ func save_game():
 
 
 func new_buddy():
+	leisure.cancel()
 	if buddy: buddy.queue_free()
 	life.trail.clear()
 	life.trail_timer=0.
@@ -348,7 +364,7 @@ func new_buddy():
 	if lit: art.crown(buddy)
 	ui.refresh()
 	for i in range(1,4):
-		wild[i].visible=(i not in friends or (friends.size()==4 and i!=chosen))
+		wild[i].visible=windbell_hub.visible and (i not in friends or (friends.size()==4 and i!=chosen))
 		ui.tags[i-1].visible=wild[i].visible
 		if i in friends: ui.tags[i-1].text="    切磋"
 
@@ -445,6 +461,69 @@ func open_world_map():
 	ui.world_map_modal()
 
 
+func request_teleport(region_id:String):
+	if fading or mode!="world_map": return
+	close_book()
+	_crossfade(region_id,true)
+
+func _crossfade(id:String,warp:bool):
+	if fading: return
+	if DisplayServer.get_name()=="headless":
+		if warp: teleport_to_region(id)
+		else: _activate_region(id,false)
+		return
+	fading=true
+	touch_input.reset()
+	if ui.joystick: ui.joystick.reset()
+	var curtain=ui.panel(ui.base,0,0,1280,720,"102c42",0)
+	curtain.mouse_filter=Control.MOUSE_FILTER_STOP
+	curtain.modulate.a=0.
+	ui.label(curtain,WorldLayoutData.get_region(id)["name"],0,297,1280,104,34,"fff0ba",true)
+	var tw=create_tween()
+	tw.tween_property(curtain,"modulate:a",1.,.18)
+	await tw.finished
+	if warp: teleport_to_region(id)
+	else: _activate_region(id,false)
+	# Prioritize the nearest terrain under the curtain on touch devices.
+	if quality.touch_device:
+		for i in 3:
+			await get_tree().process_frame
+			_sync_stream_chunks()
+	await get_tree().process_frame
+	var reveal=create_tween()
+	reveal.tween_property(curtain,"modulate:a",0.,.24)
+	await reveal.finished
+	curtain.queue_free()
+	fading=false
+
+func set_outside_paused(paused:bool):
+	outside_paused=paused
+	continent.world_root.visible=not paused
+	explore.root.visible=not paused
+	windbell_hub.visible=not paused and current_region_id=="windbell_plains"
+	for k in range(1,4):
+		wild[k].visible=windbell_hub.visible and (k not in friends or (friends.size()==4 and k!=chosen))
+	if paused:
+		leisure.cancel()
+		marker.hide()
+
+func _activate_region(id:String,silent:bool):
+	if continent.active_region!=id:
+		# Keep overlapping road chunks when walking through a boundary.
+		# update_focus releases everything outside the new radius on a warp.
+		continent.load_region(id)
+	current_region_id=id
+	set_outside_paused(false)
+	_sync_stream_chunks(true)
+	var data=WorldLayoutData.get_region(id)
+	ui.set_region_display(data["name"],data["level_range"])
+	var newly=registry.mark_region_discovered(id)
+	if newly and not silent:
+		chime(988)
+		info("发现新区域  ·  "+data["name"],3.)
+	update_view(0.)
+	update_tags()
+
 func teleport_to_region(region_id:String,silent:bool=false):
 	var r=WorldLayoutData.get_region(region_id)
 	var dest_xz:Vector2=r["center"]
@@ -460,6 +539,9 @@ func teleport_to_region(region_id:String,silent:bool=false):
 		"windbell_plains":
 			dest_xz=Vector2(WINDBELL_ORIGIN.x-1.42,WINDBELL_ORIGIN.z+10.58)
 			view_orbit=.066
+		"blazing_caldera":
+			# The inner rim faces a steep slope. Arrive on the open southern approach.
+			dest_xz=Vector2(290.,-261.)
 		"mirror_moon_lake":
 			dest_xz=Vector2(-270.0,-142.0)
 			view_orbit=0.25
@@ -489,12 +571,11 @@ func teleport_to_region(region_id:String,silent:bool=false):
 	zoom=17.5
 	clear_intent()
 	if region_id=="windbell_plains":
-		pitch=DEFAULT_PITCH
+		pitch=.485 if quality.touch_device else DEFAULT_PITCH
 		zoom=DEFAULT_ZOOM
 	focus=hero.position+Vector3.UP*1.8
 	if mode=="world_map": close_book()
-	_sync_stream_chunks(true)
-	_update_current_region(silent)
+	_activate_region(region_id,true)
 	update_view(1.0)
 	update_tags()
 	ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
@@ -510,25 +591,26 @@ func _update_current_region(silent:bool=false):
 	else:
 		r=WorldLayoutData.get_region_at_xz(get_player_xz())
 	var rid:String=r["id"]
-	if rid!=current_region_id or silent:
-		current_region_id=rid
-		ui.set_region_display(r["name"],r["level_range"])
-		var newly=registry.mark_region_discovered(rid)
-		if newly and not silent:
-			chime(988)
-			info("发现新区域：%s  ·  %s"%[r["name"],r["level_range"]],3.2)
+	if silent:
+		_activate_region(rid,true)
+	elif rid!=current_region_id and not fading:
+		# Hysteresis keeps returning across the same border from flashing the screen.
+		var current=WorldLayoutData.get_region(current_region_id)
+		var old_score=get_player_xz().distance_to(current.center)/current.radius
+		var new_score=get_player_xz().distance_to(r.center)/r.radius
+		if old_score-new_score>exit_margin: _crossfade(rid,false)
 
 
 func reset_view():
 	orbit=DEFAULT_ORBIT
-	pitch=DEFAULT_PITCH
+	pitch=.485 if quality.touch_device else DEFAULT_PITCH
 	zoom=DEFAULT_ZOOM
 	chime(523)
 
 
 func update_view(dt):
 	var shoulder=1.-smoothstep(.17,.49,pitch)
-	var target_focus=hero.position+Vector3.UP*(1.35+shoulder*1.42)+Vector3(cos(orbit),0,-sin(orbit))*shoulder*1.37
+	var target_focus=hero.position+leisure.focus_offset+Vector3.UP*(1.35+shoulder*1.42)+Vector3(cos(orbit),0,-sin(orbit))*shoulder*1.37
 	focus=focus.lerp(target_focus,1.0 if dt<=0.0 else 1.0-exp(-7.5*dt))
 	var dir=Vector3(sin(orbit)*cos(pitch),sin(pitch),cos(orbit)*cos(pitch))
 	var cam_pos=focus+dir*zoom
@@ -558,6 +640,9 @@ func update_tags():
 		tag.visible=true
 		var q=camera.unproject_position(p)
 		var p2=Vector2(clampf(q.x-57,12,1154),clampf(q.y-44,112,603))
+		# Leave the guide controls and the minimap fully tappable.
+		if p2.y<250 and p2.x>972: p2.x=972
+		if p2.y<(260 if ui.touch_ui_active else 180) and p2.x<320: p2.x=320
 		for attempt in 4:
 			var overlaps=false
 			for prev in placed:
@@ -572,6 +657,9 @@ func update_tags():
 const SCALE=3.0
 const LIMIT=144
 var obscured:Array[RID]=[]
+var last_occlusion_camera=Vector3.INF
+var last_occlusion_hero=Vector3.INF
+var occlusion_time=0.
 var prop_hide_hold:Dictionary={}
 var stop_id=-1
 var visit_pet=-1
@@ -684,14 +772,21 @@ func bypass_town():
 	route=result
 
 func update_occlusion(dt:float=0.0):
-	obscured.clear()
-	art.street.visible=hero.position.distance_to(WINDBELL_ORIGIN)<335.
-	art.creatures.visible=hero.position.distance_to(WINDBELL_ORIGIN)<88.
+	art.street.visible=windbell_hub.visible and hero.position.distance_to(WINDBELL_ORIGIN)<135.
+	art.creatures.visible=windbell_hub.visible and hero.position.distance_to(WINDBELL_ORIGIN)<88.
 	if continent.sky_realm_node:
 		continent.sky_realm_node.visible=camera.position.distance_to(continent.sky_realm_node.global_position)<420.
+	if art.creatures.visible: art.update_actor_detail(hero.position,dt)
+	occlusion_time+=dt
+	if dt>0 and occlusion_time<.1 and last_occlusion_camera.distance_squared_to(camera.position)<.0001 and last_occlusion_hero.distance_squared_to(hero.position)<.0001: return
+	last_occlusion_camera=camera.position
+	last_occlusion_hero=hero.position
+	var hold_step=occlusion_time
+	occlusion_time=0.
+	obscured.clear()
 	var hit_props:Dictionary={}
 	if art.creatures.visible:
-		var shoulder=Vector3(cos(orbit),0,-sin(orbit))*.38
+		var shoulder=Vector3(cos(orbit),0,-sin(orbit))*.51
 		for offset in [Vector3.UP*.64,Vector3.UP*1.92+shoulder,Vector3.UP*1.92-shoulder,Vector3.UP*2.34]:
 			for i in 10:
 				var ray=PhysicsRayQueryParameters3D.create(hero.position+offset,camera.position,12,obscured)
@@ -707,7 +802,7 @@ func update_occlusion(dt:float=0.0):
 	for prop in hit_props.keys():
 		if is_instance_valid(prop):
 			prop.visible=false
-			prop_hide_hold[prop]=0.18
+			prop_hide_hold[prop]=0.28
 	var to_show=[]
 	for prop in prop_hide_hold.keys():
 		if not is_instance_valid(prop):
@@ -719,7 +814,7 @@ func update_occlusion(dt:float=0.0):
 			prop.visible=true
 			to_show.append(prop)
 		else:
-			var left:float=float(prop_hide_hold[prop])-dt
+			var left:float=float(prop_hide_hold[prop])-hold_step
 			if left<=0.0:
 				prop.visible=true
 				to_show.append(prop)
@@ -734,6 +829,7 @@ func unobstructed(point):
 	return get_world_3d().direct_space_state.intersect_ray(r).is_empty()
 
 func clear_intent():
+	leisure.cancel()
 	life.approach_id=-1
 	goal=-1
 	target_id=0
@@ -934,6 +1030,7 @@ func _zoom_delta(d_zoom:float):
 
 
 func _unhandled_input(e):
+	if fading: return
 	# Retain touch-to-mouse emulation on UI buttons only.
 	if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION: return
 	if mode=="room":
@@ -1081,10 +1178,23 @@ func _input(e):
 		touch_input.left_held=false
 
 func _process(dt):
+	if mode!="island": leisure.cancel()
 	elapsed+=dt
-	art.animate(elapsed,dt)
-	continent.animate(elapsed)
-	explore.animate(elapsed)
+	if fading: return
+	if not outside_paused and mode=="island":
+		if windbell_hub.visible: art.animate(elapsed,dt)
+		else:
+			art.blink(elapsed)
+			art.animate_pets(elapsed)
+		continent.animate(elapsed)
+		explore.animate(elapsed)
+		crossing_clock+=dt
+		if crossing_clock>=.45:
+			crossing_clock=0.
+			continent.update_crossings(hero.position,quality.current_tier)
+	elif mode in ["duel","result","room"]:
+		art.blink(elapsed)
+		art.animate_pets(elapsed)
 	var desired=1.0 if night else 0.0
 	if lighting!=desired:
 		lighting=move_toward(lighting,desired,dt*0.64)
@@ -1094,16 +1204,17 @@ func _process(dt):
 	if OS.has_feature("web"):
 		fps_ui_timer+=dt
 		if fps_ui_timer>=0.5:
+			if mode=="island": quality.adapt(get_viewport(),int(Engine.get_frames_per_second()),fps_ui_timer)
 			fps_ui_timer=0.0
 			ui.refresh_quality(quality.get_tier_label(),int(Engine.get_frames_per_second()))
 	if mode=="room": life.rooms.tick(dt)
 	if mode=="island":
-		var event_msg=art.pond_visit(hero.position-WINDBELL_ORIGIN,dt,night)
+		var event_msg=art.pond_visit(hero.position-WINDBELL_ORIGIN,dt,night) if windbell_hub.visible else ""
 		if event_msg!="" and notice<=0: info(event_msg,3.)
 		touch_input.tick_hold(dt,click_at)
 		move_hero(dt)
 		if mode!="island": return
-		art.promenade(self,minf(dt,.091))
+		if windbell_hub.visible: art.promenade(self,minf(dt,.091))
 		life.tick(minf(dt,.09))
 		if mode!="island": return
 		_sync_stream_chunks(false)
@@ -1116,7 +1227,7 @@ func _process(dt):
 			update_tags()
 			ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	for i in range(1,4):
-		if not art.walks[11+i].path.is_empty(): continue
+		if not wild[i].visible or not art.walks[11+i].path.is_empty(): continue
 		wild[i].get_child(1).position.y=0.616+0.062*sin(elapsed*2.83+i)
 		wild[i].get_child(1).rotation.z=0.064*sin(elapsed*1.78+i)
 	if mode in ["duel","result"]:
@@ -1132,7 +1243,7 @@ func move_hero(dt):
 	var manual_inp:=_read_manual_input()
 	var moving:=false
 	if manual_inp.length()>0.08:
-		if life.approach_id>=0 or not route.is_empty() or target_id!=0 or stop_id>=0 or visit_pet>=0 or explore_target_id!="":
+		if leisure.active or life.approach_id>=0 or not route.is_empty() or target_id!=0 or stop_id>=0 or visit_pet>=0 or explore_target_id!="":
 			clear_intent()
 		moving=_step_manual_move(manual_inp,dt)
 	elif not route.is_empty():
@@ -1177,7 +1288,8 @@ func move_hero(dt):
 		wave+=dt*(14.0 if in_clearing else 17.0)
 		marker.scale=Vector3.ONE*(1+0.144*sin(elapsed*6.0))
 	art.stride(hero,wave,moving,elapsed)
-	life.follow(dt,moving)
+	if not leisure.active or not leisure.playing: life.follow(dt,moving)
+	leisure.tick(dt)
 
 
 func book():
@@ -1262,7 +1374,7 @@ func start_duel(k):
 	rival=battle_stage.rival
 	battle_stage.sync_shields(battle_engine.player["shield"],battle_engine.enemy["shield"])
 	env.fog_depth_begin=240.0
-	if continent.sky_realm_node: continent.sky_realm_node.visible=true
+	set_outside_paused(true)
 	battle_stage.update(camera,elapsed,0.5)
 	ui.duel()
 	ui.duel_update("观察对手下回合意图与属性克制，善用护盾与星能技能！")
@@ -1446,6 +1558,7 @@ func return_home():
 	busy=false
 	mode="island"
 	battle_stage.close()
+	set_outside_paused(false)
 	arena=null
 	fighter=null
 	rival=null
@@ -1473,7 +1586,7 @@ func apply_light():
 	env.ambient_light_energy=lerpf(0.66,0.42,u)
 	sky_mat.set_shader_parameter("night",u)
 	env.fog_light_color=Color("b9e4f5").lerp(Color("534a91"),u)
-	env.glow_enabled=quality.get_preset()["glow_enabled"]
+	env.glow_enabled=quality.get_preset()["glow_enabled"] and not quality.touch_device
 	env.glow_intensity=lerpf(0.30,0.88,u)
 	art.glow_paint.emission_energy_multiplier=lerpf(0.39,4.6,u)
 	art.detail_level(quality.current_tier,u)

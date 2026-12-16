@@ -14,7 +14,7 @@ const CRYSTAL_SCENE_PATH := "res://assets/models/phase2/explore_crystal.glb"
 const STELE_SCENE_PATH := "res://assets/models/windbell/stele.glb"
 const PAINTED_SHADER = preload("res://shaders/painted.gdshader")
 
-## 18 handcrafted exploration nodes in the Benchmark Trio (X, Z)
+## Persistent exploration records. Only nearby records need a 3D node.
 const POINTS := [
 	{"id": "wb25_00", "kind": "chest", "region": "windbell_plains", "yaw": 0.3, "title": "钟楼背街", "reward": "守钟人每天都把钥匙藏在花盆里。","xz": Vector2(-146,238)},
 	{"id": "wb25_01", "kind": "chest", "region": "windbell_plains", "yaw": 0.3, "title": "樱树小巷", "reward": "有人把粉色的耳朵画在了树干上。","xz": Vector2(-156,260)},
@@ -23,7 +23,7 @@ const POINTS := [
 	{"id": "wb25_04", "kind": "chest", "region": "windbell_plains", "yaw": 0.3, "title": "南门旧木箱", "reward": "箱底有一张南门落成那天的合影。","xz": Vector2(-139,281)},
 	{"id": "wb25_05", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "蓝顶小屋", "reward": "发现一枚星光碎片。","xz": Vector2(-141,236)},
 	{"id": "wb25_06", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "温室花露", "reward": "薄荷叶上凝着一滴青色的光。","xz": Vector2(-161,256)},
-	{"id": "wb25_07", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "东侧果园", "reward": "果园的石头传来扑翅声。","xz": Vector2(-128,263)},
+	{"id": "wb25_07", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "追球草坪", "reward": "草坪边的星晶映出了金铃的倒影。","xz": Vector2(-128,263)},
 	{"id": "wb25_08", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "西街石径", "reward": "一串小脚印消失在池边。","xz": Vector2(-165,272)},
 	{"id": "wb25_09", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "晨光路口", "reward": "正午，钟楼的影子会碰到这块石头。","xz": Vector2(-143,246)},
 	{"id": "wb25_10", "kind": "crystal", "region": "windbell_plains", "yaw": 0.3, "title": "北坡薄荷", "reward": "风里飘着淡淡的薄荷香。","xz": Vector2(-157,236)},
@@ -90,68 +90,95 @@ func build(parent: Node3D, registry: WorldRegistry, saved_ids: Array) -> void:
 
 		registry.register_entity(id, pt["kind"], pt["region"], pos, {"state": "collected" if done else "active", "title": pt["title"]})
 
-		var holder := Node3D.new()
-		holder.name = "Explore_" + id
-		holder.position = pos
-		holder.rotation.y = float(pt["yaw"])
-		root.add_child(holder)
+		nodes[id] = {"node": null, "data": pt, "pos": pos}
 
-		if pt["kind"] == "chest" and chest_scene:
-			var inst := chest_scene.instantiate()
-			inst.scale = Vector3.ONE * 1.15
-			holder.add_child(inst)
-			if done:
-				var lid := inst.find_child("ChestLid", true, false)
-				if lid:
-					lid.rotation.x = -1.75
-		elif pt["kind"] == "crystal" and crystal_scene:
-			var inst := crystal_scene.instantiate()
-			inst.scale = Vector3.ONE * 0.95
-			holder.add_child(inst)
-			if done:
-				holder.visible = false
-		elif pt["kind"] == "vista":
-			# Carved fairytale stone vista stele (Blender GLB) cradling a floating star crystal
-			if stele_scene:
-				var st_inst := stele_scene.instantiate()
-				for m in st_inst.find_children("*", "MeshInstance3D", true, false):
-					m.material_override = stele_mat
-					m.visibility_range_end = 155
-				holder.add_child(st_inst)
-			else:
-				var post := MeshInstance3D.new()
-				var cyl := CylinderMesh.new()
-				cyl.bottom_radius = 0.28
-				cyl.top_radius = 0.22
-				cyl.height = 1.6
-				post.mesh = cyl
-				post.position = Vector3(0, 0.8, 0)
-				holder.add_child(post)
+var nearby_ids: Array[String] = []
+var last_focus := Vector3.INF
+var draw_distance := 42.0
 
-			var gem := MeshInstance3D.new()
-			var sph := SphereMesh.new()
-			sph.radius = 0.28
-			sph.height = 0.64
-			sph.radial_segments = 6
-			sph.rings = 2
-			gem.mesh = sph
-			gem.position = Vector3(0, 2.05, 0)
-			var gmat := StandardMaterial3D.new()
-			gmat.albedo_color = Color("7cf5d8") if done else Color("ffdf6b")
-			gmat.emission_enabled = true
-			gmat.emission = gmat.albedo_color
-			gmat.emission_energy_multiplier = 1.45
-			gem.material_override = gmat
-			gem.name = "VistaGem"
-			holder.add_child(gem)
+func update_area(pos: Vector3, force := false) -> void:
+	if not force and last_focus.distance_squared_to(pos)<9.: return
+	last_focus=pos
+	nearby_ids.clear()
+	for id in nodes:
+		var entry: Dictionary = nodes[id]
+		var loaded: bool = entry.node != null
+		var range_m := draw_distance + (6. if loaded else 0.)
+		if pos.distance_squared_to(entry.pos)>range_m*range_m:
+			if loaded:
+				entry.node.hide()
+				entry.node.queue_free()
+				entry.node=null
+			continue
+		if not loaded: entry.node = _spawn_point(entry.data,entry.pos)
+		nearby_ids.append(id)
 
-		nodes[id] = {"node": holder, "data": pt, "pos": pos}
+func _spawn_point(pt: Dictionary,pos: Vector3) -> Node3D:
+	var id: String=pt.id
+	var done := id in collected_ids
+	var holder := Node3D.new()
+	holder.name = "Explore_" + id
+	holder.position = pos
+	holder.rotation.y = float(pt["yaw"])
+	root.add_child(holder)
+
+	if pt["kind"] == "chest" and chest_scene:
+		var inst := chest_scene.instantiate()
+		inst.scale = Vector3.ONE * 1.15
+		holder.add_child(inst)
+		if done:
+			var lid := inst.find_child("ChestLid", true, false)
+			if lid:
+				lid.rotation.x = -1.75
+	elif pt["kind"] == "crystal" and crystal_scene:
+		var inst := crystal_scene.instantiate()
+		inst.scale = Vector3.ONE * 0.95
+		holder.add_child(inst)
+		if done:
+			holder.visible = false
+	elif pt["kind"] == "vista":
+		# Carved fairytale stone vista stele (Blender GLB) cradling a floating star crystal
+		if stele_scene:
+			var st_inst := stele_scene.instantiate()
+			for m in st_inst.find_children("*", "MeshInstance3D", true, false):
+				m.material_override = stele_mat
+				m.visibility_range_end = 155
+			holder.add_child(st_inst)
+		else:
+			var post := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.bottom_radius = 0.28
+			cyl.top_radius = 0.22
+			cyl.height = 1.6
+			post.mesh = cyl
+			post.position = Vector3(0, 0.8, 0)
+			holder.add_child(post)
+
+		var gem := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.28
+		sph.height = 0.64
+		sph.radial_segments = 6
+		sph.rings = 2
+		gem.mesh = sph
+		gem.position = Vector3(0, 2.05, 0)
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = Color("7cf5d8") if done else Color("ffdf6b")
+		gmat.emission_enabled = true
+		gmat.emission = gmat.albedo_color
+		gmat.emission_energy_multiplier = 1.45
+		gem.material_override = gmat
+		gem.name = "VistaGem"
+		holder.add_child(gem)
+
+	return holder
 
 
 func pick_at_screen(camera: Camera3D, screen_pos: Vector2, hero_pos: Vector3, visible_test: Callable = Callable()) -> String:
+	update_area(hero_pos)
 	var best_id := ""
 	var best_px := 32.0
-	for id in nodes.keys():
+	for id in nearby_ids:
 		if id in collected_ids:
 			continue
 		var entry: Dictionary = nodes[id]
@@ -185,6 +212,7 @@ func collect_point(id: String, registry: WorldRegistry) -> Dictionary:
 	var entry: Dictionary = nodes[id]
 	var pt: Dictionary = entry["data"]
 	var holder: Node3D = entry["node"]
+	if not holder: return pt
 
 	if pt["kind"] == "chest":
 		var lid := holder.find_child("ChestLid", true, false)
@@ -211,7 +239,7 @@ func set_dusk(u: float, level: int = 1) -> void:
 
 
 func animate(elapsed: float) -> void:
-	for id in nodes.keys():
+	for id in nearby_ids:
 		var entry: Dictionary = nodes[id]
 		var pt: Dictionary = entry["data"]
 		var holder: Node3D = entry["node"]

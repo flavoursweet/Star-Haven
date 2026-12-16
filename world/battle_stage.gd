@@ -51,6 +51,11 @@ func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool
 	root = Node3D.new()
 	root.name = "StarlightBattleArena"
 	root.position = ARENA_POS
+	# The outdoor scene sleeps during duels. Give the arena its own castle vista.
+	var vista := preload("res://assets/models/phase2/starlight_castle.glb").instantiate() as Node3D
+	root.add_child(vista)
+	var terrain = preload("res://world/terrain_height.gd")
+	vista.position = Vector3(terrain.CASTLE_XZ.x,terrain.CASTLE_PLATEAU_Y,terrain.CASTLE_XZ.y)-ARENA_POS
 	parent.add_child(root)
 
 	if not arena_scene and ResourceLoader.exists(ARENA_GLB_PATH):
