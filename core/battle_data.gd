@@ -92,4 +92,4 @@ static func need(lv):
 static func reward(lv,enemy_lv):
 	var gap=lv-enemy_lv
 	var ratio=1. if gap<=2 else (.8 if gap<=4 else (.6 if gap<=6 else (.35 if gap<=9 else .15)))
-	return maxi(1,roundi((8+2*enemy_lv)*ratio))
+	return maxi(1,roundi((8+2*enemy_lv)*ratio*1.65))

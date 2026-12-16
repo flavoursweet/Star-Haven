@@ -638,8 +638,8 @@ func result(victory,_full,fresh):
 		disk.create_tween().tween_property(disk,"scale",Vector2.ONE,.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		game.chime(1568)
 	label(p,"捕获了"+pet_name(game.opponent) if fresh else ("战斗胜利" if victory else "暂时撤退"),0,141,710,42,27,"b66a14" if gold else INK,true)
-	label(p,game.payout,18,185,674,110,17,INK,true)
-	button(p,"回到诊所" if game.visit_clinic else "返回探索",206,314,298,54,game.return_home,MINT,WHITE,18)
+	label(p,game.payout,18,185,674,120,16,INK,true)
+	button(p,"返回探索",206,314,298,54,game.return_home,MINT,WHITE,18)
 
 func bell_icon(parent):
 	var n=rect(Control.new(),parent,15,13,50,50)
@@ -700,11 +700,11 @@ func town_guide():
 	var page=modal(750,612)
 	label(page,"风铃小镇   /   漫游指南",35,20,370,45,26,INK,true,0)
 	button(page,"小镇手记",467,20,139,42,game.notes,GOLD,INK,16)
-	label(page,"点地名自动步行。到研究所、诊所或钟楼门前，点右下角按钮进入。",36,68,680,34,16,MINT,false,0)
+	label(page,"点地名自动步行。到门前点招牌，可进入研究所、诊所、钟楼或彩票店。",36,68,680,34,16,MINT,false,0)
 	button(page,"关闭",619,20,96,42,game.close_book,NAVY,WHITE,16)
 	for i in game.art.STOPS.size():
 		var x=36+i%2*348
-		var y=114+floori(i/2.)*64
+		var y=106+floori(i/2.)*55
 		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,52,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
 	label(page,"想切磋？点击任意城镇星灵自动寻路：",36,442,420,34,16,INK,true,0)
 	var town_pets:Array[int]=[1,2,3,8,9,10,11,12,13]

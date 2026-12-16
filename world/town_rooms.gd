@@ -1,7 +1,7 @@
 extends RefCounted
 
 const PLACE=Vector3(0,384,0)
-const MODELS=["","field_lab","herbal_clinic","chime_loft"]
+const MODELS=["","field_lab","herbal_clinic","chime_loft","field_lab"]
 var g
 var life
 var ui
@@ -24,7 +24,7 @@ func setup(owner):
 	ui=g.ui
 
 func enter(id):
-	if g.mode!="island" or id not in [1,2,3]: return
+	if g.mode!="island" or id not in [1,2,3,4]: return
 	index=id
 	g.mode="room"
 	g.set_outside_paused(true)
@@ -50,8 +50,8 @@ func enter(id):
 	glow.light_color=Color("ffda97")
 	glow.omni_range=10.
 	glow.light_energy=2.1 if g.night else .76
-	var room_npcs=[0,0,1,3]
-	clerk=g.art.npc_char(root,room_npcs[id])
+	if id==4: decorate_counter()
+	clerk=g.art.resident_actor(root,[0,0,4,2,5][id])
 	clerk.scale=Vector3.ONE*0.87
 	clerk.position=Vector3(0,.22,-3.19)
 	actor=g.art.ranger(root)
@@ -77,15 +77,35 @@ func enter(id):
 	g.camera.look_at(PLACE+Vector3(0,1.12,-.46))
 	hud=ui.rect(Control.new(),ui.base,0,0,1280,720)
 	var title=ui.panel(hud,26,24,280,82,"122f41ed",22,"ffffff69",2,3)
-	ui.label(title,g.art.STOPS[id][0],19,4,230,42,23,ui.WHITE,true,0)
-	ui.label(title,["","自然观察室","草药工坊","三铃琴房"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
+	ui.label(title,g.art.STOPS[10 if id==4 else id][0],19,4,230,42,23,ui.WHITE,true,0)
+	ui.label(title,["","自然观察室","草药工坊","三铃琴房","彩票柜台"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
 	ui.button(hud,"回到小镇",1086,26,164,52,leave,ui.NAVY,ui.WHITE)
-	control=ui.button(hud,"",0,0,152,36,visit,ui.GOLD,ui.INK,16)
+	control=ui.button(hud,"",0,0,188,43,visit,ui.GOLD,ui.INK,16)
 	ui.joystick.reparent(hud,false)
 	ui.joystick.visible=ui.touch_ui_active
 	destination=null
 	visiting=false
 	tick(0.)
+
+func decorate_counter():
+	for side in [-1,1]:
+		var x=side*2.42
+		g.art.block(root,Vector3(x,2.15,-3.89),Vector3(1.55,2.32,.16),"a33936")
+		for y in [1.08,3.2]:
+			g.art.block(root,Vector3(x,y,-3.77),Vector3(1.62,.075,.1),"ffca65")
+		g.art.star(root,Vector3(x,2.17,-3.69),.47,"!ffda75")
+		for i in 3:
+			g.art.orb(root,Vector3(side*(1.2+i*.36),1.34,-1.96),Vector3.ONE*.29,["ffcb4e","ff7855","76dace"][i])
+	var sign=Label3D.new()
+	sign.font=ui.bold
+	sign.text="明 天 就 发 财"
+	sign.font_size=74
+	sign.pixel_size=.006
+	sign.modulate=Color("ffdf85")
+	sign.outline_modulate=Color("8a2825")
+	sign.outline_size=18
+	sign.position=Vector3(0,3.33,-3.3)
+	root.add_child(sign)
 
 func visit():
 	if g.mode!="room": return
@@ -124,7 +144,7 @@ func tick(dt):
 			if visiting:
 				visiting=false
 				actor.rotation.y=PI
-				life.get_ref().pages.talk([0,0,3,2][index],index)
+				life.get_ref().pages.talk([0,0,4,2,5][index],index)
 				return
 	var active=walk.length()>.01
 	if active:
@@ -139,11 +159,11 @@ func tick(dt):
 		pal.position=pal.position.move_toward(actor.position,minf(dt*6.,d.length()-1.21))
 		pal.rotation.y=atan2(d.x,d.z)
 	pal.get_child(1).position.y=(.98 if life.get_ref().current_pet() in [2,3,5] else .62)+.119*absf(sin(g.elapsed*3.2))
-	var clerk_name:String=["","小莹","小奇","小翔"][index]
+	var clerk_name:String=["","小莹","药店老板","小翔","彩票店老板"][index]
 	var close_enough:bool=actor.position.z<=0.1
 	control.text=("交谈 · %s  E" if (close_enough and not ui.touch_ui_active) else "%s")%clerk_name if close_enough else clerk_name
 	var head_screen:Vector2=g.camera.unproject_position(clerk.global_position+Vector3.UP*2.05)
-	control.position=Vector2(clampf(head_screen.x-76.0,40.0,1080.0),clampf(head_screen.y-42.0,96.0,560.0))
+	control.position=Vector2(clampf(head_screen.x-94.0,40.0,1080.0),clampf(head_screen.y-42.0,96.0,560.0))
 
 func leave():
 	if not index: return

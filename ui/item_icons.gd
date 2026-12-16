@@ -1,0 +1,42 @@
+extends RefCounted
+# Inventory glyphs share a 100-unit canvas. Rasterize each variant once.
+static var cache={}
+const STAR='<path d="M0 -19 Q4 -5 17 -3 L7 5 L10 17 L0 11 L-11 17 L-8 4 L-18 -4 Q-5 -5 0 -19Z" fill="#fff4a7" stroke="#aa5423" stroke-width="2"/>'
+const SHAPES={
+	"gold":'<circle cx="50" cy="53" r="38" fill="#d68126"/><circle cx="50" cy="47" r="38" fill="url(#gold)"/><circle cx="50" cy="47" r="29" fill="#f39a27" stroke="#fff089"/><path d="M21 44 Q34 18 62 21" fill="none" stroke="#ffffde"/><g transform="translate(50 47) scale(1.26)">'+STAR+'</g>',
+	"fruit":'<path d="M48 36 Q39 20 51 10" fill="none" stroke="#76442b" stroke-width="6"/><path d="M48 28 Q56 3 85 10 Q78 35 48 28Z" fill="#84d553" stroke="#32654a"/><path d="M49 28 L72 16" stroke="#397948"/><path d="M49 33 C9 16 1 64 33 86 Q44 94 51 88 Q70 96 84 67 C96 39 77 17 49 33Z" fill="url(#body)"/><path d="M24 52 Q26 40 37 41" fill="none" stroke="#fff6cf" stroke-width="7"/><g transform="translate(60 60) rotate(15) scale(.8)">'+STAR+'</g>',
+	"ball":'<circle cx="50" cy="52" r="38" fill="#fdf5ce"/><path d="M13 54 Q50 70 87 54 A37 37 0 1 0 13 54Z" fill="url(#body)"/><path d="M17 64 Q51 87 83 64 Q48 110 17 64" stroke="none" fill="#aacfd4"/><path d="M13 53 Q50 67 87 53" fill="none" stroke="#203e59" stroke-width="8"/><path d="M25 40 Q29 29 41 26" stroke="#fffbe6" stroke-width="6" fill="none"/><circle cx="50" cy="59" r="16" fill="url(#gold)"/><circle cx="50" cy="59" r="10" fill="#263c61" stroke="none"/><path d="M50 49L53 56L60 59L53 62L50 69L47 62L40 59L47 56Z" stroke="none" fill="#fffac4"/>',
+	"vial":'<rect x="37" y="8" width="26" height="18" rx="4" fill="#c47a45"/><path d="M36 22V35 C-3 55 18 92 50 92 S103 55 64 35V22Z" fill="#e0f9fd"/><path d="M24 53 C45 44 56 61 76 50 C97 96 2 96 24 53Z" fill="url(#body)" stroke="none"/><rect x="30" y="20" width="40" height="11" rx="5" fill="url(#gold)"/><path d="M27 58 L31 50" stroke="#ffffff" stroke-width="6"/>',
+	"book":'<rect x="20" y="19" width="61" height="71" rx="8" fill="#fff0bc"/><rect x="19" y="10" width="63" height="69" rx="7" fill="url(#body)"/><path d="M31 11V78 M42 23H72 M42 66H72" stroke="#ffdb80"/><g transform="translate(56 44) scale(.85)">'+STAR+'</g>',
+	"ticket":'<g transform="rotate(-18 50 50)"><path d="M9 23H91V41 Q76 50 91 59V77H9V59 Q25 50 9 41Z" fill="url(#body)"/><path d="M68 27V73" stroke="#fff3b6" stroke-dasharray="4 6"/><g transform="translate(42 50)">'+STAR+'</g></g>',
+	"xp":'<path d="M50 6 L60 34 L91 37 L68 58 L74 89 L50 73 L24 89 L31 58 L8 37 L39 34Z" fill="url(#body)"/><path d="M50 25 L55 44 L72 45 L57 56 L60 71 L50 62 L38 71 L42 55 L29 45 L45 44Z" fill="#fffece" stroke="none"/>'
+}
+
+static func texture(key):
+	if cache.has(key): return cache[key]
+	var kind=key.trim_suffix(key.right(1)) if key.right(1).is_valid_int() else key
+	var tier=clampi(int(key.right(1)),1,3) if key.right(1).is_valid_int() else 1
+	var colors={"fruit":["ff6543","d44999","ffac16"],"ball":["2397c6","9250de","fa6939"],"book":["379782","3276bf","9942b9"],"hp":["eb3656"],"en":["2481e1"],"ticket":["dc5484"],"xp":["16bfad"]}
+	var palette=colors.get(kind,["ec9328"])
+	var color=palette[mini(tier-1,palette.size()-1)]
+	var shape=SHAPES.get(kind,"")
+	if kind in ["hp","en"]:
+		shape=SHAPES.vial+('<path d="M50 52V76M38 64H62" stroke="white" stroke-width="8"/>' if kind=="hp" else '<path d="M55 45L37 66H48L45 79L64 57H53Z" fill="#fffbb1" stroke="none"/>')
+	if tier>1:
+		shape+='<g transform="translate(80 21) scale(.62)">'+STAR+'</g>'
+	if tier>2:
+		shape+='<g transform="translate(18 25) scale(.52)">'+STAR+'</g>'
+	var svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><defs><linearGradient id="gold" x2="0%" y2="100%"><stop stop-color="#fff791"/><stop offset="1" stop-color="#ffb025"/></linearGradient><radialGradient id="body" cx="35%" cy="22%" r="80%"><stop stop-color="#fff0c8"/><stop offset=".48" stop-color="#'+color+'"/><stop offset="1" stop-color="#'+Color(color).darkened(.33).to_html(false)+'"/></radialGradient></defs><g stroke="#34324b" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">'+shape+'</g></svg>'
+	var img=Image.new()
+	if img.load_svg_from_string(svg,2.0)!=OK:
+		push_error("Icon: "+key)
+		return null
+	img.generate_mipmaps()
+	cache[key]=ImageTexture.create_from_image(img)
+	return cache[key]
+
+static func put(ui,parent,key,x,y,d):
+	var icon=ui.rect(TextureRect.new(),parent,x,y,d,d)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.texture=texture(key)
+	return icon

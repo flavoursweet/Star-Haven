@@ -96,7 +96,10 @@ func begin(roster,k,trial=false):
 	var lv=Data.LEVELS[k]
 	tutorial=k==1 and roster.wins==0
 	enemy=unit(k,lv,"enemy",Data.SCHOOLS[Data.SPEC[k][8]])
-	if lv>=5:
+	if lv in [3,5]:
+		enemy.max_hp=roundi(enemy.max_hp*.92)
+		enemy.hp=enemy.max_hp
+	elif lv>5:
 		# The tortoise already punishes every hit. Give the deer a stronger opener.
 		var strength={10:1.22,11:1.06,12:1.18,13:1.12}.get(k,1.12)
 		enemy.atk=roundi(enemy.atk*strength)

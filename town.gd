@@ -4,14 +4,15 @@ extends "res://festival.gd"
 const STOPS=[
 	["金铃广场",Vector3(0,0,2.3),"听，喷泉的水声里藏着钟声。"],
 	["星灵研究所",Vector3(-7.8,0,-1.4),"研究员的笔记 · 不同伙伴的绝招各有特长，点星灵图鉴试试。"],
-	["爪印诊所",Vector3(7.7,0,-1.6),"找小奇治疗星灵，每缺 5 点生命收 1 金币。"],
+	["爪印诊所",Vector3(7.7,0,-1.6),"找药店老板治疗星灵，每缺 5 点生命收 1 金币。"],
 	["晨光钟楼",Vector3(-3,0,-10.3),"钟声响起时，到钟楼背面找找守钟人的秘密。"],
 	["果香集市",Vector3(5.1,0,6),"摊主悄悄说 · 向东绕到红棚后面，去看看货箱。"],
 	["花房小径",Vector3(-14.5,0,-.7),"花匠日记 · 樱花瓣飘过西巷，在水边停了下来。"],
 	["风车坡",Vector3(-19,0,-16),"三枚风铃集齐后，点亮星星路牌，就能看到夜晚的灯火。"],
 	["南门",Vector3(0,0,22),"从门下直走就是镇外草地，回头看能望见钟楼。"],
 	["追球草坪",Vector3(14,0,8),"点右下角抛球，和身边的伙伴一起玩。"],
-	["花影小园",Vector3(-9,0,10.7),"在长椅旁歇一会，看看花间飞来的客人。"]
+	["花影小园",Vector3(-9,0,10.7),"在长椅旁歇一会，看看花间飞来的客人。"],
+	["明天就发财 · 彩票店",Vector3(21.8,0,12.6),"进门找彩票店老板。"]
 ]
 const LOCALS=[
 	[1,-4.7,6.6,"桃桃兔把一片花瓣送给了你。"],
@@ -179,7 +180,7 @@ func park(parent,_open_world=false):
 		["herb",-26,-6,1.48],["cider",-27,15,1.72],["ink",-13,24,2.78],
 		["herb",15,24,-2.85],["cider",26,12,-1.43],["ink",25,-8,-1.24],
 		["ink",3,-25,.13],["herb",-14,-24,.32]]:
-		put(row[0],row[1],row[2],row[3],.94)
+		put(row[0],row[1],row[2],row[3],.94,10 if row[1]==26 else -1)
 	var hoops=scenery("agility",14,5.)
 	obstacle(hoops,14,5.,5.6,.32,1.73,0.,8)
 	scenery("petal_garden",-9,11)
@@ -749,6 +750,22 @@ func _merge_costume(body,key,first):
 	combined_mat.roughness=.91
 	outfit_mesh.material_override=combined_mat
 
+
+# The same accessories appear at the counter and on the dialogue portrait.
+func resident_actor(parent,id):
+	var actor=npc_char(parent,[0,2,3,1,1,2][id])
+	var body=actor.get_child(1)
+	if id==5:
+		drum(body,Vector3(0,1.68,0),.455,.46,.055,"592442")
+		drum(body,Vector3(0,1.83,0),.348,.365,.29,"862941")
+		drum(body,Vector3(0,1.75,0),.354,.363,.08,"ffc25d")
+		star(body,Vector3(0,1.79,.362),.092,"!ffe69e")
+	elif id==4:
+		drum(body,Vector3(0,1.727,0),.366,.388,.273,"e9fff6")
+		drum(body,Vector3(0,1.606,0),.378,.378,.046,"218979")
+		for size in [Vector3(.15,.043,.02),Vector3(.043,.15,.02)]:
+			block(body,Vector3(0,1.745,.39),size,"228976")
+	return actor
 
 func ranger(parent):
 	var root=joint(parent)

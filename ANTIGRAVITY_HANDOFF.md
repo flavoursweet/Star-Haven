@@ -1,3 +1,96 @@
+# Codex → Antigravity 交接更新 · 第四版优化（6A–6D）
+
+本轮提交名为「第四版优化」，在 main 的 c106db7 第五版之后。请用 `git log -1 --oneline --grep=第四版优化` 定位，勿回退到 fabf9af。详情见 [第六阶段记录](docs/phase6.md)。
+
+**并行开发注意**　当前本地另有王奇奇、豆芽团 ID 14、模型、头像、动画和战斗特效的未提交改动。本次仅提交 Codex 的 6A–6D 与界面优化。三个共同编辑的文件 core/battle_data.gd、town.gd 和 ui.gd 已逐段拆分。接手前检查 `git status --short` 和 `git diff`，保留现有工作。当前进度停在 6D，6E–6H 尚未开始。
+
+- **6A**　战斗经验乘 1.65，调低 3、5 级敌人强度，胜利或捕获给 3–8 金币。战后全队满血，战败不扣钱，图鉴试演不发奖励。
+- **6B–6D**　固定女主，居民分支对话和角色立绘。诊所改为药店老板，门外仍是小奇。左上主线按钮自动寻路。小敏委托、桃桃兔、领工钱、小莹送货、镇东彩票店、交收条均已接通。主线无需购票。任务和彩票数据存于 friends.cfg 的 story6 节，旧档保留已有进度并从小敏开始。
+- **最新界面约定**　固定服务放在人物立绘上方。领奖时使用可点击的图标与数量，点图标看用途。core/story6.gd 的 REWARDS 同时驱动结算与展示。ui/item_icons.gd 统一绘制经验果、星灵球、两类药水、技能书、金币、经验、体验券，商店、背包和战斗栏共用。入口见 ui/town_pages.gd 和 ui/training.gd。
+- **验证范围**　6A–6D 五组测试 594 项通过，图标与服务布局更新后重跑剧情、成长和小镇 248 项通过。桌面 OpenGL 截图脚本 tools/preview6.gd 已跑通。以上为开发工作区记录，未做新版 Web 导出和手机实测。
+
+---
+
+# Codex → Antigravity 交接更新 · 第五版（5A–5F）
+
+2026-12-16 · D:\洛克王国\Windbell02 · main · c106db7 第五版
+
+本次从 fabf9af 第四版升级，提交涉及 33 个文件。接手前运行 `git status --short --branch` 和 `git diff --stat fabf9af c106db7`。本交接文档是工作区更新，第四版及更早记录保留在下方。冲突处以第五版代码和本节为准。
+
+[玩法与数值模拟](docs/phase5/README.md) · [试玩路线](玩法说明.txt) · [战斗](docs/phase5/battle.png) · [捕获](docs/phase5/result.png) · [队伍](docs/phase5/team.png) · [技能](docs/phase5/detail.png) · [商店](docs/phase5/shop.png)
+
+## 版本变化
+
+- 5A 数值与模拟。core/battle_data.gd 管理种族、被动、技能和成长曲线。一级到十六级累计 880 经验，十六级后继续成长。取消属性克制，属性仍用于演出。只有实际参战个体得经验。
+- 5B 个体与存档。core/growth.gd 的 pets 按 uid 存个体，team 最多三个 uid，首位为首发。kind 是物种编号，friends 是历史图鉴，不能用来推断持有数量或野生可见性。旧档首次覆盖前保留 user://friends_before_growth.cfg。保留 StarlingIsles30 用户目录、访客 4–7 和已收服物种。
+- 5C 战斗。core/battle_engine.gd 通过 begin、execute_turn、switch_to 和 item_turn 推进。普攻与防守占指令 0、1，另有四格技能。保留五星能，无 PP。主动换宠每回合一次，原星灵支付两能，不占行动，倒下后免费。敌方行动预告锁定，换宠重新估伤。island.gd 负责结算与存档，world/battle_stage.gd 负责演出。图鉴试演无消耗、无捕获和收益。
+- 5D 培养。三档品质垃圾、普通、金色固定，生成概率 50%、40%、10%。在 2、5、8、11、14 级判定领悟，连续失败两次后保底。技能永久保存，支持换装、补习及兼容技能书。ui/training.gd 管理队伍、仓库和服务。
+- 5E 捕获。打赢不再自动收服。野外用球后成功才揭晓品质，等级随机降低，补算领悟。获胜或收服后 20 秒刷新，允许同种多只。沿用九个野生点位，8–13 暂无远景轻模。
+- 5F 经济。小敏卖球、药水、经验果、技能书；小莹负责补习和送研；小翔提供可重复跑腿；小奇负责收费治疗与救济。战后保留生命，两种药水每场合计限三次。全队倒下扣费后回诊所。
+
+## 验收与接续
+
+Godot 4.8 GL Compatibility。tools 下 test_world5、test_town_life、test_regions、test_growth5 分别通过 269、37、77、179 项，共 562 项。旧版外部 check.gd 的自动收服断言已过时，本版使用 test_world5.gd。sim5.gd 模拟了 900 场战斗及 10000 次捕获后的生成。preview5.gd 使用隔离测试档，需设置 WINDBELL_QA_DIR。
+
+已导出 D:\洛克王国\Windbell02_web，验证桌面 OpenGL 演出及网页资源 HTTP 响应。第五版尚未验证 iPhone 真机帧率与触控。局域网地址随网络变化，浏览器存档按站点隔离。
+
+待用户确认后再启动 5G。当前金色豆芽团与「风铃初绽」临时代替主角专属星灵，接入新模型时需兼容已有个体、锁定和技能记录。5H 为四位 NPC 市井挣钱剧情与对话 CG，5I 为首领和整章平衡。保留第四版音乐、战斗演出、点击移动、键盘和触屏摇杆。下载额外软件或大型资源须先征得用户同意。
+
+---
+
+# Antigravity → Codex 交接更新 · 第四版
+
+2026-12-16 ｜ 本地工程 `D:\洛克王国\Windbell02` ｜ 当前基线 `fabf9af 第四版`（分支 `main`） ｜ 上一版 `48ab608 简化版`
+
+请从 `fabf9af` 接手开发；本次同步已提交全部 `52` 个版本文件至 `fabf9af`，仅本文档处于本地最新编辑状态。查看本版完整差异可用 `git diff --stat 48ab608 fabf9af`。
+
+## 一、第四版新增与重构内容
+
+1. **音频系统与战斗开场/结算演出**
+   - 新增 `core/bgm_manager.gd`，接入小镇无缝循环 BGM（`assets/audio/windbell_village_bgm.wav`）与战斗 BGM（`assets/audio/windbell_battle_bgm.wav`）。
+   - `world/battle_stage.gd` 与 `island.gd` 新增主角抛背包召唤星灵开场（`play_intro_summon()` / `_play_duel_intro()`）及胜负结算演出（`play_victory_pose()` / `play_defeat_pose()`）。
+   - 修复 `world/battle_stage.gd` `play_intro_summon()` 与 `play_victory_pose()` 中误用 `.chain().set_parallel(true)` 导致己方星灵落地后仍停在半空的问题，改为顺序 `.parallel()` 链式补间，己方稳定落回 `FIGHTER_LOCAL = Vector3(-4.6, 0.08, 0.2)`。
+
+2. **4 位独立形象 NPC 与货币/悬浮交互重构**
+   - `tools/make_npcs.py` 生成 4 位分体人物模型 `assets/models/npcs/npc_0..3.glb`（小莹女、小奇女、小敏女、小翔男），并在 `festival.gd`（`npc_char()`）、`town.gd`、`world/town_rooms.gd` 统一替换。
+   - `core/town_journal.gd`、`world/town_life.gd`、`ui/town_pages.gd`、`ui.gd`、`island.gd` 清理旧版繁琐委托与掉落，顶部世界地图行新增 **金币 / 星币**（默认 `0 / 0`），NPC 与设施统一使用头顶悬浮牌子（`town_signs`）。
+
+3. **6 只不同体型与风格的新星灵（`pet_8`～`pet_13`）及风铃小镇实景投放**
+   - **注意 ID 保留段**：`0..3` 为初始星灵，`4..7` 已被 `town_life.gd` `VISITORS` 及 `spirit_4..7.png` 占用，本次新星灵编号为 **`8..13`**。
+   - **Blender 模型与 2D 头像**：
+     - `tools/make_extra_pets.py` 导出 `assets/models/pets/pet_8..13.glb`。
+     - `tools/visitor_portraits.gd` 同步烘焙 `assets/portraits/spirit_8..13.png`。
+     - `festival.gd` 在 `pet()` 中加入 `"Trunk"` 骨骼追踪，并在 `animate_pets()` 补充 `8..13` 的长鼻、大耳、锦鲤摆尾/水波环、长颈鹿抬头、灵狐双尾、水母伞盖呼吸缩放与触手摆动动画。
+   - **数值与占位技能组**（`core/battle_data.gd` `ROSTER_IDS`、`EXTRA_PETS`、`ENEMIES`）：
+     - `8` **咚咚象**（草·大象，`HP 112 / ATK 18 / DEF 20 / SPD 9`）— 特性：森岩厚甲；站位：风车坡草坪 `(-12.5, 0.0, -13.5)`
+     - `9` **澜尾鱼**（水·锦鲤+水波环，`HP 84 / ATK 19 / DEF 13 / SPD 21`）— 特性：顺流游姿；站位：睡莲池水面 `(-16.1, 0.24, 9.6)`
+     - `10` **星斑鹿**（花·高挑长颈鹿，`HP 92 / ATK 20 / DEF 14 / SPD 17`）— 特性：高瞻花影；站位：花影小园旁广场 `(-4.2, 0.0, 12.6)`
+     - `11` **炽岩龟**（火·火山晶石龟，`HP 108 / ATK 17 / DEF 22 / SPD 8`）— 特性：熔核甲壳；站位：东南暖阳路口 `(14.8, 0.0, 13.4)`
+     - `12` **琉璃狐**（花·紫粉双尾灵狐，`HP 80 / ATK 22 / DEF 12 / SPD 21`）— 特性：星尾幻影；站位：喷泉北侧广场 `(2.8, 0.0, -5.8)`
+     - `13` **铃伞水母**（水·发光水母，`HP 98 / ATK 17 / DEF 16 / SPD 15`）— 特性：潮汐微光；站位：睡莲池水面 `(-19.2, 0.28, 8.2)`
+   - **图鉴、徽章、小镇唯一捕获与导览**（`ui.gd`、`ui/town_pages.gd`、`island.gd`）：
+     - `ui.gd` 新增 `pet_name(k)`，`badge()` 对 `k >= 4` 使用属性色圆环＋烘焙头像渲染；`collection(tab_idx := 0)` 拆分为 **「风铃初始 (4)」** 与 **「群岛新星灵 (6)」**（3×2 卡片带 **「试演切磋」/「再次切磋」** → `island.gd` `preview_duel(pid)`）。
+     - `island.gd` 保留 `wild[1..3]` 与 `ui.tags[0..2]` 向后兼容，新增 `WILD_IDS = [1, 2, 3, 8, 9, 10, 11, 12, 13]`、`wild_map` 与 `ui.pet_tags`；支持所有 9 只城镇星灵唯一收服（`k not in friends` 即隐藏）及池边开战判定（`[9, 13]` 寻路近战判定 `reach_d = 3.35`，`E` 键 `4.2`），`restore()` 允许恢复 `[1, 2, 3, 8, 9, 10, 11, 12, 13]`，`town_guide()` 底部提供全部 9 只寻路按钮。
+
+## 二、已验证结果（均在最终代码编辑后实测通过）
+
+- `CHECKS 269 FAILED 0`（`D:\洛克王国\Windbell02-协作文档\第二版\check.gd`）
+- `TOWN_LIFE 37 FAILED 0`（`res://tools/test_town_life.gd`）
+- `REGIONS 77 FAILED 0`（`res://tools/test_regions.gd`）
+- OpenGL 3.3 实机测试：
+  - `QA_EXTRA_PETS 52 FAILED 0`（验证 6 只新星灵回合演算、骨骼驱动、图鉴与双人对战舞台渲染）
+  - `QA_TOWN_ALL_PETS 37 FAILED 0`（验证全镇 9 只星灵分布、睡莲池寻路触发战斗与收服唯一消失）
+- Windows 桌面实机试玩窗口启动运行并退出（退出码 `0`）。
+
+## 三、Codex 接手开发注意事项
+
+- **占位技能待定稿**：`EXTRA_PETS` 当前 4 个技能均先沿用已有粒子/演出技能 ID（`leaf_tap`、`aqua_pop`、`pom_hop`、`spark_peck` 等），待用户确定正式技能设计与数值后可直接在 `core/battle_data.gd` 调整并扩展 `world/battle_stage.gd` 新特效。
+- **远景 LOD 注意**：`pet_8..13` 暂未生成 `_far.glb` 轻模，请勿对 `8..13` 调用 `town.gd` 中的 `register_pet_lod()`。
+- **兼容性契约**：不要破坏 `wild[1..3]`、`ui.tags[0..2]` 以及 `check.gd` 第 77–81 行对桃桃兔（`1`）4 回合必胜的测试约束；`GL Compatibility` 下严禁使用 `discard` 或 `instance uniform`。
+- **外部资源规则**：如需重新导出 Web 包，请确认目标 `D:\洛克王国\Windbell02_web` 并遵守所有大型下载须先经用户确认且优先放 D 盘的要求。
+
+---
+
 # Codex → Antigravity 交接更新 · 风铃小镇简化版
 
 2026-12-16 ｜ 本地工程 D:\洛克王国\Windbell02 ｜ 当前基线 48ab608 简化版 ｜ 上一版 7550532 第三版

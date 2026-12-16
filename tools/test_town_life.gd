@@ -122,7 +122,7 @@ func run():
 	root.add_child(g)
 	await process_frame
 	j=g.life.journal
-	check(j.gold==0 and j.star_coins==0 and j.melody and j.companion==3,"reload state intact")
+	check(j.gold==4 and j.star_coins==0 and j.melody and j.companion==3,"reload state intact")
 	check(g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload respawn timers")
 	if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("TOWN_LIFE ",count," FAILED ",errors)

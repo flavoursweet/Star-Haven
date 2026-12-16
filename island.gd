@@ -46,7 +46,7 @@ var legacy_backup_pending=false
 var growth=preload("res://core/growth.gd").new()
 var training=preload("res://ui/training.gd").new()
 var payout=""
-var visit_clinic=false
+var story=preload("res://core/story6.gd").new()
 var battle_engine=BattleEngineCls.new()
 var battle_stage=BattleStageCls.new()
 var bgm=BgmMgrCls.new()
@@ -351,6 +351,7 @@ func restore():
 		migrating=true
 	legacy_backup_pending=save_path=="user://friends.cfg" and not c.has_section("growth") and FileAccess.file_exists(save_path)
 	life.restore(c)
+	story.restore(c)
 	var items=c.get_value("festival","bells",[])
 	if items is Array:
 		for j in items:
@@ -363,6 +364,7 @@ func restore():
 			if k is int and k in [1,2,3,8,9,10,11,12,13] and k not in friends: friends.append(k)
 	var selected=c.get_value("island","active",0)
 	growth.restore(c,friends,selected)
+	growth.recover_team()
 	chosen=growth.captain().kind
 	sound_on=c.get_value("island","sound",true)==true
 	var saved_tier=c.get_value("display","quality",quality.get_default_tier())
@@ -381,6 +383,7 @@ func save_game():
 		legacy_backup_pending=false
 	var c=ConfigFile.new()
 	growth.store(c)
+	story.store(c)
 	life.journal.store_in(c)
 	c.set_value("festival","bells",found)
 	c.set_value("festival","lit",lit)
@@ -800,7 +803,7 @@ func update_tags():
 			sbtn.visible=false
 			continue
 		var wp:Vector3=life.target_pos(id)
-		var y_off:=2.12 if (id>=4 and id<=7) else (2.40 if id in [9,10,11] else (1.85 if id==12 else 1.48))
+		var y_off:=2.12 if (id>=4 and id<=7) else (2.40 if id in [9,10,11,15] else (1.85 if id==12 else 1.48))
 		var anchor:=wp+Vector3.UP*y_off
 		var dist:=hero.position.distance_to(wp)
 		var max_r:=18.0 if (id>=4 and id<=7) else 15.0
@@ -1035,6 +1038,9 @@ func guide():
 func visit(i):
 	if mode=="guide": close_book()
 	if mode!="island": return
+	if i==10:
+		life.approach(15)
+		return
 	if hero.position.distance_to(WINDBELL_ORIGIN)>46: teleport_to_region("windbell_plains",true)
 	clear_intent()
 	navigate(wb_world(art.STOPS[i][1]))
@@ -1563,7 +1569,7 @@ func start_duel(k,trial=false):
 	if mode!="island" or (not trial and not growth.available(k)): return
 	battle_engine.begin(growth,k,trial)
 	if battle_engine.player.hp<=0:
-		info("伙伴们都需要休息，去爪印诊所找小奇。")
+		info("伙伴们都需要休息，去爪印诊所找药店老板。")
 		return
 	payout=""
 	chosen=battle_engine.player.id
@@ -1847,16 +1853,15 @@ func settle():
 		growth.wins+=1
 		growth.rotation+=1
 		growth.reroll(opponent,20)
+		var coins=clampi(2+ceili(b.enemy.level*.4),3,8)
+		life.journal.gold+=coins
+		var task=story.wild_win(opponent)
+		logs.append("金币 +%d  ·  全队已恢复%s"%[coins,task])
 		payout="\n".join(logs)
 	else:
-		var fee=0 if b.tutorial else (15 if b.enemy.level>=10 else 5)
-		fee=mini(fee,life.journal.gold)
-		life.journal.gold-=fee
-		visit_clinic=true
-		for uid in growth.team:
-			var p=growth.pets[uid]
-			p.hp=ceili(growth.D.get_pet(p.kind,p.level).hp*.5)
-		payout="扣除 %d 金币 · 诊所救济已恢复一半生命"%fee
+		payout="全队已恢复生命，调整招式再来吧。"
+	growth.recover_team()
+	life.pages.refresh_story()
 
 func finish_turn():
 	persist_hp()
@@ -1915,7 +1920,7 @@ func take_friend():
 func return_home():
 	if busy or mode not in ["result","duel"]: return
 	if mode=="duel" and not battle_engine.preview:
-		persist_hp()
+		growth.recover_team()
 		save_game()
 	chosen=growth.captain().kind
 	battle_seq_id+=1
@@ -1939,14 +1944,6 @@ func return_home():
 	focus=hero.position+Vector3.UP*1.55
 	update_view(0.0)
 	update_tags()
-	if visit_clinic:
-		visit_clinic=false
-		teleport_to_region("windbell_plains",true)
-		hero.position=wb_world(art.STOPS[2][1])+Vector3.UP*.08
-		new_buddy()
-		update_view(0.)
-		life.rooms.enter(2)
-
 
 func apply_light():
 	var u=smoothstep(0,1,lighting)

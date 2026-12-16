@@ -1,4 +1,5 @@
 extends RefCounted
+const Icons=preload("res://ui/item_icons.gd")
 const D=preload("res://core/battle_data.gd")
 const INK="19394c"
 const TEAL="137568"
@@ -204,8 +205,9 @@ func items(shop_mode,index):
 			if key.begins_with("ball"): desc="捕获倍率 ×"+str(value)
 			elif key.begins_with("fruit"): desc="经验 +"+str(value)
 			else: desc=("生命 +" if key.begins_with("hp") else "星能 +")+str(value)
-		ui.label(card,r.item_name(key)+"  ×"+str(r.stock.get(key,0)),18,13,274,36,18,INK,true,0)
-		ui.label(card,desc,18,52,278,38,15,TEAL,false,0)
+		Icons.put(ui,card,("book"+str(D.MOVES[key][1]+1)) if book else key,8,19,70)
+		ui.label(card,r.item_name(key)+"  ×"+str(r.stock.get(key,0)),82,10,217,34,16,INK,true,0)
+		pages.paragraph(card,desc,82,42,211,58,14,TEAL)
 		if shop_mode:
 			ui.button(card,"%d 金币"%r.price(key),300,26,130,52,buy.bind(key,index),GOLD,INK,16)
 		else:
@@ -258,6 +260,8 @@ func battle_menu(kind):
 		if kind=="ball": msg+="    成功率 %d%%"%r.catch_chance(key,b.enemy.hp,b.enemy.max_hp)
 		else: msg+="  +"+str(r.ITEMS[key][2])
 		var width=704 if kind=="ball" else 342
-		ui.button(p,msg,44+(i/3)*360,92+(i%3)*88,width,72,g.use_item.bind(key),GOLD,INK,18).disabled=not g.can_item(key)
+		var btn=ui.button(p,msg,44+(i/3)*360,92+(i%3)*88,width,72,g.use_item.bind(key),GOLD,INK,17)
+		btn.disabled=not g.can_item(key)
+		Icons.put(ui,btn,key,12,9,54)
 	ui.label(p,"使用一次消耗一个回合。捕获成功后才会揭晓品质。",30,370,732,45,16,TEAL,true)
 

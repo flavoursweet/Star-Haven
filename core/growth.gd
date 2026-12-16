@@ -153,6 +153,11 @@ func release(id):
 	pets.erase(id)
 	return "研究补贴 +%d 金币"%pay
 
+func recover_team():
+	for id in team:
+		var p=pets[id]
+		p.hp=D.get_pet(p.kind,p.level).hp
+
 func fee(p):
 	return ceili((D.get_pet(p.kind,p.level).hp-p.hp)/5.)
 

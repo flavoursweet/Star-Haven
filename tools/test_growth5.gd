@@ -150,6 +150,7 @@ func run():
 	g.preview_duel(12)
 	check(not g.can_item("ball1") and b.preview,"trial")
 	g.return_home()
+	var before_loss=j.gold
 	g.start_duel(13)
 	b.enemy.atk=999
 	b.intent=D.skill("cut","water")
@@ -165,9 +166,9 @@ func run():
 				if b.can_switch(id):
 					g.switch_pet(id)
 					break
-	check(g.mode=="result" and not b.won and j.gold==0,"loss")
+	check(g.mode=="result" and not b.won and j.gold==before_loss,"loss keeps coins")
 	g.return_home()
-	check(g.mode=="room" and g.life.rooms.index==2,"clinic return")
+	check(g.mode=="island" and r.team.all(func(id): return r.fee(r.pets[id])==0),"return at full HP")
 	g.life.rooms.leave()
 	g.save_game()
 	g.queue_free()

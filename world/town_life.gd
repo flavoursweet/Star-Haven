@@ -18,7 +18,7 @@ var hint_timer=0.
 var props=[]
 var celebration=-1
 var play_left=0.
-const SIGN_IDS=[0,1,2,3,4,5,6,7,9,10,11,12,13,14]
+const SIGN_IDS=[0,1,2,3,4,5,6,7,9,10,11,12,13,14,15]
 
 func restore(cfg):
 	journal.restore(cfg)
@@ -89,7 +89,7 @@ func target_pos(id):
 	return object_at(id).global_position
 
 func caption(id):
-	if id>=9: return ["进入研究所","进入诊所","登上钟楼","果香集市","追球草坪","花影小园"][id-9]
+	if id>=9: return ["进入研究所","进入诊所","登上钟楼","果香集市","追球草坪","花影小园","进入彩票店"][id-9]
 	if id<4: return ("玩耍 · " if id in journal.pals else "观察 · ")+journal.VISITORS[id][0]
 	return ["小莹","小敏","小翔","小奇"][id-4]
 
@@ -149,7 +149,9 @@ func activate(id):
 	g.clear_intent()
 	g.touch_input.reset()
 	ui.joystick.reset()
-	if id>=13:
+	if id==15:
+		rooms.enter(4)
+	elif id>=13:
 		g.leisure.start(id)
 	elif id>=9 and id<=11:
 		rooms.enter(id-8)
