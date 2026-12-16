@@ -61,11 +61,10 @@ func bag(section=0):
 			ui.label(p,"小镇手记   %d / 15"%life.get_ref().local_count(),570,95,312,43,18,TEAL,true,2)
 			var box=ui.panel(p,31,164,862,296,"f4ecd8",20,"dfd1b0",2)
 			ui.label(box,"我的行囊与生计账本",28,22,420,38,22,INK,true,0)
-			paragraph(box,"• 金币：小镇日常挣钱、跑腿、买卖与培育消耗的主要货币。\n• 星币：完成珍贵里程碑与重要节点获得的稀有货币。\n\n旧版繁琐委托已清理，新道具、商店与生活化挣钱玩法将围绕小莹、小敏、小翔、小奇陆续上线！",28,74,800,154,17,"3e5f68")
-			ui.button(box,"看看小镇四位街坊",28,228,240,46,func():
-				close()
-				g.guide()
-			,TEAL,PAPER,16)
+			paragraph(box,"集市找小敏买道具，诊所找小奇恢复生命，研究所找小莹补习或寄送星灵。\n\n金币不够？找小翔接跑腿活，或去镇上找宝箱。",28,74,800,120,17,"3e5f68")
+			ui.button(box,"队伍与仓库",28,218,242,52,g.training.roster,TEAL,PAPER)
+			ui.button(box,"道具与技能书",302,218,242,52,g.training.inventory,GOLD,INK)
+			ui.button(box,"小镇导览",576,218,242,52,g.guide_from_bag,TEAL,PAPER)
 		1:
 			ui.label(p,"观察 %d / 4    ·    结识 %d / 4    ｜   探索伙伴只随行，出战仍由%s负责。"%[data.seen.size(),data.pals.size(),ui.pet_name(g.chosen)],32,80,870,43,16,TEAL,true,0)
 			for i in 4:
@@ -114,7 +113,7 @@ func talk(npc_idx:int, room_id:int=0, message:String=""):
 		if room_id==0 and npc_idx in [0,2,3]:
 			var go_id=[9,9,11,10][npc_idx]
 			ui.button(p,"去屋里看看",46,246,230,52,go.bind(go_id),TEAL,PAPER,16)
-		ui.button(p,"下次再聊",454 if (room_id==0 and npc_idx in [0,2,3]) else 242,246,216,52,close,GOLD,INK,17)
+		ui.button(p,["研究所服务","购买商品","接跑腿活","治疗星灵"][npc_idx],321 if room_id==0 and npc_idx!=1 else 215,246,235,52,g.training.service.bind(npc_idx),GOLD,INK,17)
 
 func ring(k):
 	if not g.night or data.melody: return

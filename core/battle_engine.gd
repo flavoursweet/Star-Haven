@@ -1,13 +1,6 @@
 extends RefCounted
 class_name BattleEngine
 
-## Pure deterministic 1v1 turn-based strategy combat engine:
-## - 4-stat scaling (HP / ATK / DEF / SPD)
-## - Elemental type effectiveness (Grass > Water > Fire > Grass, Flower neutral)
-## - Shields, Shield-Breaker multiplier, Thorns reflection, Cleanse
-## - Status effects (burn, bind, atk_up, def_up, atk_down, def_down)
-## - Passives & Phase 2 Boss Awakening (<50% HP)
-
 const Data = preload("res://core/battle_data.gd")
 
 var player: Dictionary = {}
@@ -16,107 +9,6 @@ var energy: int = 0
 var turn: int = 0
 var finished: bool = false
 var won: bool = false
-
-
-func start(player_pet_id: int, enemy_pet_id: int) -> void:
-	var p_cfg := Data.get_pet(player_pet_id)
-	var e_pet := Data.get_pet(enemy_pet_id)
-	var e_cfg := Data.get_enemy_cfg(enemy_pet_id)
-
-	player = {
-		"side": "player",
-		"id": player_pet_id,
-		"name": p_cfg["name"],
-		"type": p_cfg["type"],
-		"max_hp": int(p_cfg["hp"]),
-		"hp": int(p_cfg["hp"]),
-		"atk": int(p_cfg["atk"]),
-		"def": int(p_cfg["def"]),
-		"spd": int(p_cfg["spd"]),
-		"shield": 0,
-		"thorns": 0,
-		"passive_id": p_cfg["passive_id"],
-		"passive_name": p_cfg["passive_name"],
-		"passive_desc": p_cfg["passive_desc"],
-		"skills": p_cfg["skills"],
-		"statuses": {},
-	}
-	enemy = {
-		"side": "enemy",
-		"id": enemy_pet_id,
-		"name": e_pet["name"],
-		"type": e_pet["type"],
-		"tier": e_cfg["tier"],
-		"max_hp": int(e_cfg["hp"]),
-		"hp": int(e_cfg["hp"]),
-		"atk": int(e_cfg["atk"]),
-		"def": int(e_cfg["def"]),
-		"spd": int(e_cfg["spd"]),
-		"shield": 0,
-		"thorns": 0,
-		"passive_id": e_pet["passive_id"],
-		"passive_name": e_pet["passive_name"],
-		"passive_desc": e_pet["passive_desc"],
-		"phase2_hp": float(e_cfg.get("phase2_hp", 0.0)),
-		"phase2_name": str(e_cfg.get("phase2_name", "")),
-		"phase2_done": false,
-		"pattern": e_cfg["pattern"],
-		"statuses": {},
-	}
-	energy = 0
-	turn = 0
-	finished = false
-	won = false
-
-
-func get_enemy_intent() -> Dictionary:
-	var pat: Array = enemy["pattern"]
-	var move: Dictionary = pat[turn % pat.size()].duplicate()
-	if move.get("kind", "attack") == "attack":
-		var est := estimate_damage(enemy, player, move)
-		move["est_dmg"] = est["dmg"]
-		move["mult"] = est["mult"]
-	else:
-		move["est_dmg"] = 0
-		move["mult"] = 1.0
-	return move
-
-
-func can_cast(skill_idx: int) -> bool:
-	if finished or skill_idx < 0 or skill_idx >= player["skills"].size():
-		return false
-	var sk: Dictionary = player["skills"][skill_idx]
-	return energy >= int(sk.get("cost", 0))
-
-
-func estimate_damage(attacker: Dictionary, defender: Dictionary, skill: Dictionary) -> Dictionary:
-	var power := float(skill.get("power", 0))
-	if power <= 0.0:
-		return {"dmg": 0, "mult": 1.0}
-	var atk_m := 1.0
-	if attacker["statuses"].has("atk_up"): atk_m *= 1.25
-	if attacker["statuses"].has("atk_down"): atk_m *= 0.78
-	var def_m := 1.0
-	if defender["statuses"].has("def_up"): def_m *= 1.25
-	if defender["statuses"].has("def_down"): def_m *= 0.75
-
-	var atk_eff := float(attacker["atk"]) * atk_m
-	var def_eff := float(defender["def"]) * def_m
-	var mult := Data.get_type_mult(str(skill.get("type", attacker["type"])), str(defender["type"]))
-
-	var bonus := 1.0
-	if skill.has("debuff_bonus") and _has_any_debuff(defender):
-		bonus *= float(skill["debuff_bonus"])
-	if attacker["passive_id"] == "ember_heart" and defender["statuses"].has("burn"):
-		bonus *= 1.25
-
-	var raw := power * (atk_eff / (def_eff + 14.0)) * 1.65 * mult * bonus
-	var flat := 0.0
-	if attacker["passive_id"] == "nimble_step" and int(attacker["spd"]) > int(defender["spd"]):
-		flat += 4.0
-	if enemy.get("phase2_done", false) and attacker["side"] == "enemy":
-		raw *= 1.15
-	return {"dmg": maxi(1, roundi(raw + flat)), "mult": mult}
 
 
 func _snapshot() -> Dictionary:
@@ -132,67 +24,6 @@ func _snapshot() -> Dictionary:
 		"energy": energy,
 		"phase2_done": bool(enemy.get("phase2_done", false)),
 	}
-
-
-func execute_turn(skill_idx: int) -> Dictionary:
-	if not can_cast(skill_idx):
-		return {"ok": false, "events": [], "beats": [], "summary": ""}
-
-	var p_skill: Dictionary = player["skills"][skill_idx]
-	var e_move: Dictionary = get_enemy_intent()
-	var events: Array[Dictionary] = []
-	var beats: Array[Dictionary] = []
-	var pre_snap := _snapshot()
-
-	# Reset per-turn thorns
-	player["thorns"] = 0
-	enemy["thorns"] = 0
-
-	# Spend / gain energy for player's chosen skill
-	energy = clampi(energy - int(p_skill.get("cost", 0)) + int(p_skill.get("gain", 0)), 0, Data.MAX_ENERGY)
-	pre_snap["energy"] = energy
-
-	# Decide turn order: higher priority acts first (Guard/Shield always priority +1), then higher SPD
-	var p_prio := int(p_skill.get("priority", 0))
-	var e_prio := 1 if e_move.get("kind", "attack") in ["guard", "charge"] else 0
-	var player_first := (p_prio > e_prio) or (p_prio == e_prio and int(player["spd"]) >= int(enemy["spd"]))
-
-	if player_first:
-		_run_action_beat(player, enemy, p_skill, events, beats)
-		_check_phase2(events, beats)
-		if enemy["hp"] > 0 and player["hp"] > 0:
-			_run_action_beat(enemy, player, e_move, events, beats)
-	else:
-		_run_action_beat(enemy, player, e_move, events, beats)
-		if player["hp"] > 0 and enemy["hp"] > 0:
-			_run_action_beat(player, enemy, p_skill, events, beats)
-			_check_phase2(events, beats)
-
-	# End-of-turn DoTs, passives & status duration decay (only if fight still ongoing)
-	var eot_start := events.size()
-	if player["hp"] > 0 and enemy["hp"] > 0:
-		_end_of_turn(player, events)
-	if player["hp"] > 0 and enemy["hp"] > 0:
-		_end_of_turn(enemy, events)
-	if events.size() > eot_start:
-		var eot_evs: Array[Dictionary] = []
-		for i in range(eot_start, events.size()):
-			eot_evs.append(events[i])
-		beats.append({
-			"beat_type": "eot",
-			"events": eot_evs,
-			"snap": _snapshot(),
-		})
-	if player["hp"] > 0 and enemy["hp"] > 0:
-		_check_phase2(events, beats)
-
-	turn += 1
-	if enemy["hp"] <= 0 or player["hp"] <= 0:
-		finished = true
-		won = enemy["hp"] <= 0
-
-	var summary := _build_summary(p_skill, e_move, events)
-	return {"ok": true, "events": events, "beats": beats, "pre_snap": pre_snap, "summary": summary}
 
 
 func _run_action_beat(actor: Dictionary, target: Dictionary, skill: Dictionary, events: Array[Dictionary], beats: Array[Dictionary]) -> void:
@@ -220,199 +51,215 @@ func _run_action_beat(actor: Dictionary, target: Dictionary, skill: Dictionary, 
 	})
 
 
-func _apply_action(actor: Dictionary, target: Dictionary, skill: Dictionary, events: Array[Dictionary]) -> void:
-	var kind: String = skill.get("kind", "attack")
-	var stype: String = skill.get("type", actor["type"])
-	events.append({
-		"type": "cast",
-		"side": actor["side"],
-		"name": skill["name"],
-		"element": stype,
-		"kind": kind,
-	})
+var party={}
+var active=0
+var rng=RandomNumberGenerator.new()
+var swapped=false
+var potions=0
+var intent={}
+var captured=false
+var preview=false
+var tutorial=false
+var participants=[]
+var guarding=false
 
-	# Cleanse debuffs
-	var cl := int(skill.get("cleanse", 0))
-	if cl > 0:
-		var removed := _cleanse_debuffs(actor, cl)
-		if removed > 0:
-			events.append({"type": "popup", "side": actor["side"], "text": "净化", "color": "9effe8"})
+func unit(k,lv,side,keys):
+	var u=Data.get_pet(k,lv)
+	u.merge({"side":side,"shield":0,"statuses":{},"skills":[],"charge":2 if k==9 else 1})
+	if k==2: u.shield=ceili(u.hp*.12)
+	for key in ["hit","guard"]+keys: u.skills.append(Data.skill(key,u.type))
+	while u.skills.size()<6: u.skills.append(Data.skill("",u.type))
+	return u
 
-	# Grant Shield
-	var sh := int(skill.get("shield", 0))
-	if sh > 0:
-		actor["shield"] = mini(45, int(actor["shield"]) + sh)
-		events.append({"type": "shield", "side": actor["side"], "amount": sh})
-		# Bubble Whale passive: heal +6 whenever gaining shield
-		if actor["passive_id"] == "deep_bubble":
-			_heal(actor, 6, events, "浮泡 +6")
-
-	if int(skill.get("thorns", 0)) > 0:
-		actor["thorns"] = int(skill["thorns"])
-
-	# Self buff status
-	if skill.has("self_status"):
-		var sname: String = skill["self_status"]
-		actor["statuses"][sname] = maxi(int(actor["statuses"].get(sname, 0)), int(skill.get("self_turns", 2)))
-		var meta: Dictionary = Data.STATUS_META[sname]
-		events.append({"type": "popup", "side": actor["side"], "text": meta["label"], "color": meta["color"]})
-
-	# Attack damage calculation
-	if kind == "attack" and int(skill.get("power", 0)) > 0:
-		var est := estimate_damage(actor, target, skill)
-		var dmg: int = est["dmg"]
-		var mult: float = est["mult"]
-
-		# Burn detonation bonus
-		if int(skill.get("detonate_burn", 0)) > 0 and target["statuses"].has("burn"):
-			dmg += int(skill["detonate_burn"])
-			target["statuses"].erase("burn")
-			events.append({"type": "popup", "side": target["side"], "text": "引爆！", "color": "ff9a42"})
-
-		var shield_mult := float(skill.get("shield_mult", 1.0))
-		var broke_shield := false
-		var remaining := dmg
-		var absorbed := 0
-
-		if int(target["shield"]) > 0:
-			var vs_shield := roundi(float(remaining) * shield_mult)
-			if vs_shield >= int(target["shield"]):
-				absorbed = int(target["shield"])
-				var leftover_ratio := float(vs_shield - absorbed) / maxf(1.0, float(vs_shield))
-				remaining = roundi(float(remaining) * leftover_ratio)
-				target["shield"] = 0
-				broke_shield = true
-			else:
-				absorbed = vs_shield
-				target["shield"] = int(target["shield"]) - vs_shield
-				remaining = 0
-
-		if remaining > 0:
-			target["hp"] = maxi(0, int(target["hp"]) - remaining)
-
-		events.append({
-			"type": "hit",
-			"side": target["side"],
-			"element": stype,
-			"hp_dmg": remaining,
-			"shield_dmg": absorbed,
-			"broke_shield": broke_shield,
-			"mult": mult,
-		})
-
-		# Thorns reflection
-		if int(target["thorns"]) > 0 and actor["hp"] > 0:
-			var refl := int(target["thorns"])
-			actor["hp"] = maxi(0, int(actor["hp"]) - refl)
-			events.append({"type": "popup", "side": actor["side"], "text": "反伤 −%d" % refl, "color": "9effb8"})
-
-	# Heal effect
-	var heal_amt := int(skill.get("heal", 0))
-	if heal_amt > 0 and actor["hp"] > 0:
-		_heal(actor, heal_amt, events)
-
-	# Target debuff status
-	if skill.has("status") and target["hp"] > 0:
-		var sname: String = skill["status"]
-		target["statuses"][sname] = maxi(int(target["statuses"].get(sname, 0)), int(skill.get("status_turns", 2)))
-		var meta: Dictionary = Data.STATUS_META[sname]
-		events.append({"type": "popup", "side": target["side"], "text": meta["label"] + "!", "color": meta["color"]})
-
-
-func _heal(unit: Dictionary, amount: int, events: Array[Dictionary], custom_label: String = "") -> void:
-	var old_hp := int(unit["hp"])
-	unit["hp"] = mini(int(unit["max_hp"]), old_hp + amount)
-	var actual := int(unit["hp"]) - old_hp
-	if actual > 0:
-		events.append({
-			"type": "popup",
-			"side": unit["side"],
-			"text": custom_label if custom_label != "" else ("+%d" % actual),
-			"color": "8cffbf",
-		})
-
-
-func _check_phase2(events: Array[Dictionary], beats: Array[Dictionary] = []) -> void:
-	var thresh := float(enemy.get("phase2_hp", 0.0))
-	if thresh <= 0.0 or enemy.get("phase2_done", false) or int(enemy["hp"]) <= 0:
-		return
-	if float(enemy["hp"]) <= float(enemy["max_hp"]) * thresh:
-		enemy["phase2_done"] = true
-		_cleanse_debuffs(enemy, 4)
-		enemy["shield"] = mini(45, int(enemy["shield"]) + 18)
-		enemy["statuses"]["atk_up"] = 3
-		var ev := {
-			"type": "phase2",
-			"side": "enemy",
-			"name": enemy.get("phase2_name", "觉醒"),
-		}
-		events.append(ev)
-		beats.append({
-			"beat_type": "phase2",
-			"side": "enemy",
-			"name": ev["name"],
-			"events": [ev],
-			"snap": _snapshot(),
-		})
-
-
-func _end_of_turn(unit: Dictionary, events: Array[Dictionary]) -> void:
-	# DoT ticks
-	if unit["statuses"].has("burn"):
-		unit["hp"] = maxi(0, int(unit["hp"]) - 7)
-		events.append({"type": "popup", "side": unit["side"], "text": "灼烧 −7", "color": "ff8a54"})
-	if unit["statuses"].has("bind") and int(unit["hp"]) > 0:
-		unit["hp"] = maxi(0, int(unit["hp"]) - 7)
-		events.append({"type": "popup", "side": unit["side"], "text": "缠绕 −7", "color": "75e898"})
-
-	# Sprout passive: heal +4 when not burning
-	if unit["passive_id"] == "photosynthesis" and int(unit["hp"]) > 0 and not unit["statuses"].has("burn"):
-		_heal(unit, 4, events, "光合 +4")
-
-	# Decrement status durations
-	var expired: Array[String] = []
-	for k in unit["statuses"].keys():
-		unit["statuses"][k] = int(unit["statuses"][k]) - 1
-		if int(unit["statuses"][k]) <= 0:
-			expired.append(k)
-	for k in expired:
-		unit["statuses"].erase(k)
-
-
-func _has_any_debuff(unit: Dictionary) -> bool:
-	for k in unit["statuses"].keys():
-		if Data.STATUS_META.has(k) and Data.STATUS_META[k]["debuff"]:
-			return true
-	return false
-
-
-func _cleanse_debuffs(unit: Dictionary, max_count: int) -> int:
-	var removed := 0
-	var keys: Array = unit["statuses"].keys()
-	for k in keys:
-		if removed >= max_count:
+func begin(roster,k,trial=false):
+	party.clear()
+	participants.clear()
+	finished=false
+	won=false
+	captured=false
+	preview=trial
+	swapped=false
+	potions=0
+	turn=0
+	for id in roster.team:
+		var pet=roster.pets[id]
+		var u=unit(pet.kind,pet.level,"player",pet.slots)
+		if not trial: u.hp=pet.hp
+		party[id]=u
+	active=roster.team[0]
+	for id in party:
+		if party[id].hp>0:
+			active=id
 			break
-		if Data.STATUS_META.has(k) and Data.STATUS_META[k]["debuff"]:
-			unit["statuses"].erase(k)
-			removed += 1
-	return removed
+	player=party[active]
+	energy=player.charge
+	var lv=Data.LEVELS[k]
+	tutorial=k==1 and roster.wins==0
+	enemy=unit(k,lv,"enemy",Data.SCHOOLS[Data.SPEC[k][8]])
+	if lv>=5:
+		# The tortoise already punishes every hit. Give the deer a stronger opener.
+		var strength={10:1.22,11:1.06,12:1.18,13:1.12}.get(k,1.12)
+		enemy.atk=roundi(enemy.atk*strength)
+		enemy.max_hp=roundi(enemy.max_hp*(1.06 if k==11 else 1.1))
+		enemy.hp=enemy.max_hp
+	if tutorial:
+		enemy.hp=18
+		enemy.max_hp=18
+		enemy.atk=4
+	plan()
 
+func plan():
+	var key="hit"
+	var school=Data.SCHOOLS[Data.SPEC[enemy.id][8]]
+	if not tutorial:
+		if enemy.charge>=5: key=school[5]
+		elif enemy.charge==4 and enemy.level>=10 and player.hp>enemy.atk*2: key="hit"
+		elif enemy.charge>=3: key=school[4]
+		elif enemy.hp<enemy.max_hp*.4 and "bloom" in school and enemy.charge>=2 and turn%3!=0 and not enemy.get("healed",false): key="bloom"
+		elif turn%4==1 and enemy.level>=5: key="focus"
+		elif turn%4==2 and enemy.charge>=2: key=school[2]
+		elif turn==0 and enemy.charge>=1: key=school[0] if enemy.id!=2 else "hit"
+	intent=Data.skill(key,enemy.type)
 
-func _build_summary(p_skill: Dictionary, e_move: Dictionary, events: Array[Dictionary]) -> String:
-	var p_hit := 0
-	var e_hit := 0
-	var eff := ""
-	var phase2_txt := ""
-	for ev in events:
-		if ev["type"] == "hit":
-			if ev["side"] == "enemy":
-				p_hit += int(ev["hp_dmg"]) + int(ev["shield_dmg"])
-				if float(ev["mult"]) > 1.05: eff = "（属性克制！）"
-				elif float(ev["mult"]) < 0.95: eff = "（属性抵抗）"
-			else:
-				e_hit += int(ev["hp_dmg"])
-		elif ev["type"] == "phase2":
-			phase2_txt = " · 对手进入【%s】！" % ev["name"]
-	if p_skill.get("kind") == "guard":
-		return "%s展开护盾，受到 %d 点生命伤害%s" % [p_skill["name"], e_hit, phase2_txt]
-	return "%s命中造成 %d 点%s，对手「%s」造成 %d 生命伤害%s" % [p_skill["name"], p_hit, eff, e_move["name"], e_hit, phase2_txt]
+func damage(a,b,sk):
+	var defense=b.def*(.65 if b.statuses.has("def_down") else 1.)
+	var value=sk.power*.01*a.atk*2.*a.atk/(a.atk+defense)
+	if b.id==8 and b.hp*2<b.max_hp: value*=.8
+	if guarding and b.side=="player": value*=.6
+	return maxi(1,roundi(value)) if sk.power>0 else 0
+
+func get_enemy_intent()->Dictionary:
+	var move=intent.duplicate()
+	move.est_dmg=damage(enemy,player,move)
+	return move
+
+func can_cast(i:int)->bool:
+	return not finished and player.hp>0 and i>=0 and i<player.skills.size() and player.skills[i].cost<=energy
+
+func can_switch(id):
+	return not finished and id!=active and id in party and party[id].hp>0 and (player.hp<=0 or (not swapped and energy>=2))
+
+func switch_to(id):
+	if not can_switch(id): return false
+	if player.hp>0:
+		energy-=2
+		swapped=true
+		if active not in participants: participants.append(active)
+	player.charge=energy
+	active=id
+	player=party[id]
+	energy=player.charge
+	return true
+
+func popup(u,text,events):
+	events.append({"type":"popup","side":u.side,"text":text,"color":"ffe599"})
+
+func heal(u,amount,events):
+	var delta=mini(u.max_hp-u.hp,amount)
+	if delta>0 and u.hp>0:
+		u.hp+=delta
+		popup(u,"+%d"%delta,events)
+
+func _apply_action(a,b,sk,events):
+	a.charge=clampi(a.charge+sk.gain-sk.cost,0,5)
+	energy=player.charge
+	match sk.effect:
+		"guard":
+			guarding=true
+			if a.id==10: heal(a,ceili(a.max_hp*.08),events)
+		"shield":
+			a.shield=ceili(a.max_hp*.28)
+			events.append({"type":"shield","side":a.side,"amount":a.shield})
+		"heal":
+			a.healed=true
+			a.statuses.clear()
+			heal(a,ceili(a.max_hp*.32),events)
+	if sk.power==0: return
+	if not tutorial and sk.effect!="sure" and rng.randf()*100<b.dodge:
+		popup(b,"闪避",events)
+		return
+	var value=damage(a,b,sk)
+	var crit=not tutorial and rng.randf()*100<a.crit
+	if crit: value=roundi(value*(1.9 if a.id==12 else 1.5))
+	var absorbed=mini(value,b.shield)
+	b.shield-=absorbed
+	var hit=mini(b.hp,value-absorbed)
+	b.hp-=hit
+	events.append({"type":"hit","side":b.side,"hp_dmg":hit,"shield_dmg":absorbed,"broke_shield":absorbed>0 and b.shield==0,"mult":1.5 if crit else 1.})
+	if hit==0: return
+	match sk.effect:
+		"break": b.statuses.def_down=3
+		"burn": b.statuses.burn=2
+		"steal":
+			b.charge=maxi(0,b.charge-1)
+			energy=player.charge
+		"drain": heal(a,ceili(hit*.3),events)
+	if a.id==13: heal(a,ceili(hit*.15),events)
+	if b.id==11:
+		var reflected=maxi(1,roundi(hit*.15))
+		a.hp=maxi(0,a.hp-reflected)
+		popup(a,"反伤 −%d"%reflected,events)
+
+func execute_turn(i:int)->Dictionary:
+	if not can_cast(i): return {"ok":false}
+	return resolve(player.skills[i])
+
+func item_turn(key,amount,success):
+	if finished or player.hp<=0: return {"ok":false}
+	var pre=_snapshot()
+	if key.begins_with("hp"):
+		player.hp=mini(player.max_hp,player.hp+amount)
+	elif key.begins_with("en"):
+		energy=mini(5,energy+amount)
+		player.charge=energy
+	elif success:
+		captured=true
+		won=true
+		finished=true
+		if active not in participants: participants.append(active)
+		return {"ok":true,"pre_snap":pre,"beats":[],"summary":"捕获成功！"}
+	if not key.begins_with("ball"): potions+=1
+	var result=resolve({})
+	result.pre_snap=pre
+	result.beats.push_front({"beat_type":"eot","snap":result.item_snap,"events":[]})
+	result.summary="捕获失败，星灵挣脱了！" if key.begins_with("ball") else "已使用药水，本场还可用 %d 次"%(3-potions)
+	return result
+
+func resolve(sk):
+	var pre=_snapshot()
+	var beats:Array[Dictionary]=[]
+	var events:Array[Dictionary]=[]
+	if active not in participants: participants.append(active)
+	var first=not sk.is_empty() and (sk.effect in ["fast","guard"] or (intent.effect!="fast" and player.spd>=enemy.spd))
+	if first: _run_action_beat(player,enemy,sk,events,beats)
+	if player.hp>0 and enemy.hp>0 and enemy.charge>=intent.cost:
+		_run_action_beat(enemy,player,intent,events,beats)
+	if not first and not sk.is_empty() and player.hp>0 and enemy.hp>0 and player.charge>=sk.cost:
+		_run_action_beat(player,enemy,sk,events,beats)
+	var end_events=[]
+	if enemy.hp>0 and player.hp>0:
+		for u in [player,enemy]:
+			if u.statuses.has("burn"):
+				var burn=ceili(u.max_hp*.07)
+				u.hp=maxi(0,u.hp-burn)
+				popup(u,"灼烧 −%d"%burn,end_events)
+			if u.id==0: heal(u,ceili(u.max_hp*.05),end_events)
+			for status in u.statuses.keys():
+				u.statuses[status]-=1
+				if u.statuses[status]<=0: u.statuses.erase(status)
+	if not end_events.is_empty(): beats.append({"beat_type":"eot","snap":_snapshot(),"events":end_events})
+	turn+=1
+	swapped=false
+	guarding=false
+	var alive=false
+	for u in party.values():
+		if u.hp>0: alive=true
+	finished=not alive or enemy.hp<=0
+	won=enemy.hp<=0 and alive
+	if not finished: plan()
+	return {"ok":true,"beats":beats,"pre_snap":pre,"item_snap":pre,"summary":"第 %d 回合  ·  %s  /  %s"%[turn,sk.get("name","道具"),pre_move(beats)]}
+
+func pre_move(beats):
+	for beat in beats:
+		if beat.get("side","")=="enemy": return beat.skill_name
+	return "对方未行动"

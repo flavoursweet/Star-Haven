@@ -42,6 +42,11 @@ var touch_input=TouchInput.new()
 var chunks=ChunkMgr.new()
 var continent=Continent.new()
 var explore=ExploreMgr.new()
+var legacy_backup_pending=false
+var growth=preload("res://core/growth.gd").new()
+var training=preload("res://ui/training.gd").new()
+var payout=""
+var visit_clinic=false
 var battle_engine=BattleEngineCls.new()
 var battle_stage=BattleStageCls.new()
 var bgm=BgmMgrCls.new()
@@ -111,6 +116,7 @@ func get_player_xz()->Vector2:
 func _ready():
 	if DisplayServer.get_name()!="headless":
 		get_window().min_size=Vector2i(960,540)
+	growth.setup(life.journal)
 	restore()
 	setup_light()
 	quality.apply(get_viewport(),sun,env)
@@ -167,6 +173,7 @@ func _ready():
 	ui.build(self)
 	leisure.g=self
 	life.setup(self)
+	training.setup(self)
 	new_buddy()
 	focus=hero.position+Vector3.UP*1.5
 	update_view(0.0)
@@ -342,6 +349,7 @@ func restore():
 		if not FileAccess.file_exists(previous): previous=home.path_join("StarlingIsles/friends.cfg")
 		if not FileAccess.file_exists(previous) or c.load(previous)!=OK: return
 		migrating=true
+	legacy_backup_pending=save_path=="user://friends.cfg" and not c.has_section("growth") and FileAccess.file_exists(save_path)
 	life.restore(c)
 	var items=c.get_value("festival","bells",[])
 	if items is Array:
@@ -354,7 +362,8 @@ func restore():
 		for k in stored:
 			if k is int and k in [1,2,3,8,9,10,11,12,13] and k not in friends: friends.append(k)
 	var selected=c.get_value("island","active",0)
-	if selected in friends: chosen=selected
+	growth.restore(c,friends,selected)
+	chosen=growth.captain().kind
 	sound_on=c.get_value("island","sound",true)==true
 	var saved_tier=c.get_value("display","quality",quality.get_default_tier())
 	if saved_tier is int: quality.current_tier=clampi(saved_tier,0,2)
@@ -364,13 +373,20 @@ func restore():
 
 
 func save_game():
+	if legacy_backup_pending:
+		var backup="user://friends_before_growth.cfg"
+		if not FileAccess.file_exists(backup) and DirAccess.copy_absolute(save_path,backup)!=OK:
+			info("备份旧存档失败，未覆盖旧进度。",6.)
+			return false
+		legacy_backup_pending=false
 	var c=ConfigFile.new()
+	growth.store(c)
 	life.journal.store_in(c)
 	c.set_value("festival","bells",found)
 	c.set_value("festival","lit",lit)
 	c.set_value("festival","night",night)
 	c.set_value("island","friends",friends)
-	c.set_value("island","active",chosen)
+	c.set_value("island","active",growth.captain().kind)
 	c.set_value("island","sound",sound_on)
 	c.set_value("display","quality",quality.current_tier)
 	c.set_value("world","explore_collected",explore.collected_ids)
@@ -399,7 +415,7 @@ func new_buddy():
 	for k in WILD_IDS:
 		var wn:Node3D=wild_map.get(k)
 		if wn:
-			wn.visible=windbell_hub.visible and (k not in friends)
+			wn.visible=windbell_hub.visible and growth.available(k)
 		if ui.pet_tags.has(k):
 			ui.pet_tags[k].visible=wn!=null and wn.visible
 
@@ -608,7 +624,7 @@ func set_outside_paused(paused:bool):
 	windbell_hub.visible=not paused and current_region_id=="windbell_plains"
 	for k in WILD_IDS:
 		if wild_map.has(k):
-			wild_map[k].visible=windbell_hub.visible and (k not in friends)
+			wild_map[k].visible=windbell_hub.visible and growth.available(k)
 	if paused:
 		leisure.cancel()
 		marker.hide()
@@ -1004,6 +1020,10 @@ func notes():
 	notice=0
 	ui.town_notes()
 
+func guide_from_bag():
+	life.pages.close()
+	guide()
+
 func guide():
 	if mode!="island": return
 	notice=0
@@ -1201,7 +1221,9 @@ func _unhandled_input(e):
 		if e.keycode==KEY_B and mode=="island": life.pages.bag()
 		if e.keycode==KEY_ESCAPE:
 			if mode in ["book","quest","world_map","guide","notes"]: close_book()
-			elif mode in ["duel","result"]: return_home()
+			elif mode in ["duel","result"]:
+				if mode=="duel" and ui.overlay.visible: ui.overlay.hide()
+				else: return_home()
 			else: reset_view()
 		elif e.keycode==KEY_M:
 			if mode in ["island","world_map"]: open_world_map()
@@ -1245,7 +1267,9 @@ func _collect_explore_id(id:String):
 	var pt=explore.collect_point(id,registry)
 	if not pt.is_empty():
 		chime(1047 if pt["kind"]=="chest" else 880)
-		info("%s   ·   %s"%[pt["title"],pt["reward"]],3.2)
+		var coins=60 if pt.kind=="chest" else 20
+		life.journal.gold+=coins
+		info("%s   ·   金币 +%d"%[pt.title,coins],3.2)
 		ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
 		save_game()
 
@@ -1353,6 +1377,8 @@ func _process(dt):
 		crossing_clock+=dt
 		if crossing_clock>=.45:
 			crossing_clock=0.
+			if windbell_hub.visible:
+				for k in WILD_IDS: wild_map[k].visible=growth.available(k)
 			continent.update_crossings(hero.position,quality.current_tier)
 	elif mode in ["duel","result","room"]:
 		art.blink(elapsed)
@@ -1435,7 +1461,12 @@ func move_hero(dt):
 			if Vector2(hero.position.x,hero.position.z).distance_to(Vector2(next_pt.x,next_pt.z))<0.001:
 				route.pop_front()
 		if stop_id>=0 and hero.position.distance_to(wb_world(art.STOPS[stop_id][1]))<.39:
-			info(art.STOPS[stop_id][0]+"  ·  "+art.STOPS[stop_id][2],4.5)
+			if growth.shift==stop_id:
+				growth.shift=-1
+				life.journal.gold+=35
+				save_game()
+				info("跑腿完成 · 工钱 +35 金币",3.)
+			else: info(art.STOPS[stop_id][0]+"  ·  "+art.STOPS[stop_id][2],4.5)
 			chime(784)
 			clear_intent()
 		if visit_pet>=0 and hero.position.distance_to(art.residents[visit_pet].global_position)<1.38:
@@ -1482,7 +1513,13 @@ func close_book():
 
 
 func choose(k):
-	if k not in friends: return
+	var found_id=0
+	for id in growth.pets:
+		if growth.pets[id].kind==k:
+			found_id=id
+			break
+	if not found_id: return
+	growth.lead(found_id)
 	chosen=k
 	life.journal.companion=-1
 	life.refresh()
@@ -1519,10 +1556,17 @@ func _sync_battle_mirrors():
 
 func preview_duel(k:int):
 	close_book()
-	start_duel(k)
+	start_duel(k,true)
 
 
-func start_duel(k):
+func start_duel(k,trial=false):
+	if mode!="island" or (not trial and not growth.available(k)): return
+	battle_engine.begin(growth,k,trial)
+	if battle_engine.player.hp<=0:
+		info("伙伴们都需要休息，去爪印诊所找小奇。")
+		return
+	payout=""
+	chosen=battle_engine.player.id
 	clear_intent()
 	battle_seq_id+=1
 	var my_seq:int=battle_seq_id
@@ -1545,7 +1589,6 @@ func start_duel(k):
 	for prop in prop_hide_hold.keys():
 		if is_instance_valid(prop): prop.visible=true
 	prop_hide_hold.clear()
-	battle_engine.start(chosen,k)
 	_sync_battle_mirrors()
 	battle_stage.open(self,art,chosen,k,lit,smoothstep(0,1,lighting))
 	arena=battle_stage.root
@@ -1558,7 +1601,7 @@ func start_duel(k):
 	bgm.notify_user_gesture()
 	bgm.reset_battle_track()
 	ui.duel()
-	ui.duel_update("观察对手下回合意图与属性克制，善用护盾与星能技能！")
+	ui.duel_update("普攻和防守积攒星能。压低对方生命，再抛出星灵球。")
 	if DisplayServer.get_name()=="headless":
 		chime(494)
 		return
@@ -1592,10 +1635,50 @@ func _play_duel_intro(my_seq:int):
 	ui.report.text="%s 跃入战场！选择技能开始对决吧！"%p_data["name"]
 
 
+func switch_pet(id):
+	if busy or mode!="duel" or not battle_engine.switch_to(id): return
+	ui.overlay.hide()
+	chosen=battle_engine.player.id
+	battle_stage.replace_pet(art,chosen,lit,lighting)
+	fighter=battle_stage.fighter
+	_sync_battle_mirrors()
+	battle_stage.sync_shields(battle_engine.player.shield,battle_engine.enemy.shield)
+	ui.battle.hide()
+	ui.battle.queue_free()
+	ui.duel()
+	ui.duel_update("换上 "+ui.pet_name(chosen)+"  ·  本回合仍可行动")
+
+func can_item(key):
+	var b=battle_engine
+	if busy or mode!="duel" or b.preview or b.finished or b.player.hp<=0 or growth.stock.get(key,0)<1: return false
+	if key.begins_with("ball"): return true
+	if b.potions>=3: return false
+	if key.begins_with("hp"): return b.player.hp<b.player.max_hp
+	return key.begins_with("en") and b.energy<5
+
+func use_item(key):
+	if not can_item(key): return
+	ui.overlay.hide()
+	growth.stock[key]-=1
+	var b=battle_engine
+	var chance=growth.catch_chance(key,b.enemy.hp,b.enemy.max_hp) if key.begins_with("ball") else 0
+	var result=b.item_turn(key,growth.ITEMS[key][2],growth.rng.randi_range(1,100)<=chance)
+	if chance and DisplayServer.get_name()!="headless":
+		busy=true
+		var seq=battle_seq_id
+		ui.set_controls_locked(true)
+		ui.show_move_banner("抛出"+growth.item_name(key)+"！")
+		battle_stage.throw_ball(art,key)
+		await get_tree().create_timer(.95).timeout
+		if seq!=battle_seq_id: return
+	play_result(result)
+
 func act(index):
-	if busy or mode!="duel" or not battle_engine.can_cast(index): return
+	if busy or mode!="duel" or ui.overlay.visible or not battle_engine.can_cast(index): return
+	play_result(battle_engine.execute_turn(index))
+
+func play_result(res):
 	busy=true
-	var res=battle_engine.execute_turn(index)
 	if not res.get("ok",false):
 		busy=false
 		return
@@ -1722,7 +1805,7 @@ func _spawn_beat_popups(evs:Array):
 					word="护盾格挡"
 					col="8ffff0"
 				else:
-					var prefix:="克制 " if mult>1.05 else ("抵抗 " if mult<0.95 else "")
+					var prefix:="暴击 " if mult>1.05 else ""
 					word="%s−%d"%[prefix,int(ev["hp_dmg"])]
 					if mult>1.05:
 						col="ffd859" if is_e else "ff7e66"
@@ -1739,14 +1822,50 @@ func _spawn_beat_popups(evs:Array):
 				else: p_stack+=42.0
 
 
+func persist_hp():
+	if battle_engine.preview: return
+	for uid in battle_engine.party:
+		growth.pets[uid].hp=battle_engine.party[uid].hp
+
+func settle():
+	var b=battle_engine
+	if b.preview:
+		payout="试演结束 · 不消耗生命，也不发放奖励"
+		return
+	if b.won:
+		var logs=[]
+		for uid in b.participants:
+			var p=growth.pets[uid]
+			var xp=growth.D.reward(p.level,b.enemy.level)
+			if b.captured: xp=maxi(1,roundi(xp*.75))
+			var learned=growth.gain(p,xp)
+			logs.append("%s #%d  经验 +%d  Lv.%d  %s"%[ui.pet_name(p.kind),uid,xp,p.level,learned])
+		if b.captured:
+			var pet=growth.capture(opponent,b.enemy.level)
+			if opponent not in friends: friends.append(opponent)
+			logs.push_front("%s · Lv.%d · #%d  %s"%[growth.D.QUALITY[pet.q],pet.level,pet.uid,"已入队" if pet.uid in growth.team else "已送到仓库"])
+		growth.wins+=1
+		growth.rotation+=1
+		growth.reroll(opponent,20)
+		payout="\n".join(logs)
+	else:
+		var fee=0 if b.tutorial else (15 if b.enemy.level>=10 else 5)
+		fee=mini(fee,life.journal.gold)
+		life.journal.gold-=fee
+		visit_clinic=true
+		for uid in growth.team:
+			var p=growth.pets[uid]
+			p.hp=ceili(growth.D.get_pet(p.kind,p.level).hp*.5)
+		payout="扣除 %d 金币 · 诊所救济已恢复一半生命"%fee
+
 func finish_turn():
+	persist_hp()
 	if battle_engine.finished:
 		var won=battle_engine.won
-		var fresh=opponent not in friends
-		if won and fresh:
-			friends.append(opponent)
-			save_game()
-		var full:bool=(won and fresh and opponent in [1,2,3] and friends.has(1) and friends.has(2) and friends.has(3))
+		var fresh=battle_engine.captured
+		var full=false
+		settle()
+		save_game()
 		mode="result"
 		if DisplayServer.get_name()=="headless":
 			busy=false
@@ -1759,6 +1878,8 @@ func finish_turn():
 		_play_settlement_sequence(won,full,fresh,battle_seq_id)
 		return
 	busy=false
+	if not battle_engine.preview: save_game()
+	if battle_engine.player.hp<=0: training.battle_menu("swap")
 
 
 func _play_settlement_sequence(won:bool, full:bool, fresh:bool, my_seq:int):
@@ -1766,7 +1887,7 @@ func _play_settlement_sequence(won:bool, full:bool, fresh:bool, my_seq:int):
 		battle_stage.play_victory_pose(art)
 		sfx_battle_cue("victory")
 		ui.show_move_banner("★ 战斗胜利！%s 欢呼雀跃！"%ui.pet_name(chosen),"ffd859",1.10)
-		ui.report.text="胜利！%s 已经准备好加入队伍啦！"%ui.pet_name(opponent)
+		ui.report.text="捕获成功！" if fresh else "战斗胜利！"
 		await get_tree().create_timer(1.02).timeout
 		if battle_seq_id!=my_seq or mode!="result": return
 	else:
@@ -1792,7 +1913,11 @@ func take_friend():
 
 
 func return_home():
-	if mode not in ["result","duel"]: return
+	if busy or mode not in ["result","duel"]: return
+	if mode=="duel" and not battle_engine.preview:
+		persist_hp()
+		save_game()
+	chosen=growth.captain().kind
 	battle_seq_id+=1
 	busy=false
 	mode="island"
@@ -1814,7 +1939,13 @@ func return_home():
 	focus=hero.position+Vector3.UP*1.55
 	update_view(0.0)
 	update_tags()
-	if friends.size()==4: info("已集齐风铃小镇初始星灵，可以沿大路前往星露小镇与星辉城堡！")
+	if visit_clinic:
+		visit_clinic=false
+		teleport_to_region("windbell_plains",true)
+		hero.position=wb_world(art.STOPS[2][1])+Vector3.UP*.08
+		new_buddy()
+		update_view(0.)
+		life.rooms.enter(2)
 
 
 func apply_light():

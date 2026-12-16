@@ -1,7 +1,7 @@
 config_version=5
 
 [application]
-config/name="星灵群岛 · 风铃小镇 0.3"
+config/name="星灵群岛 · 风铃小镇 0.5"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="StarlingIsles30"
 run/main_scene="res://island.tscn"

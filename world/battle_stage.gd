@@ -1061,3 +1061,33 @@ func close() -> void:
 	intro_active = false
 	intro_cam_lock = false
 	settlement_mode = ""
+
+func replace_pet(art,k,crowned,dusk):
+	fighter.hide()
+	fighter.queue_free()
+	fighter=art.pet(root,k)
+	fighter.position=FIGHTER_LOCAL
+	fighter.rotation.y=1.4
+	fighter.scale=Vector3.ONE*PET_SCALE
+	if crowned: art.crown(fighter)
+	mat_fighter=_clone_pet_material(art,fighter)
+	mat_fighter.set_shader_parameter("dusk",dusk)
+	ring_p.queue_free()
+	ring_p=_make_magic_circle(art,FIGHTER_LOCAL,Data.get_type_info(Data.get_pet(k).type).fx)
+
+func throw_ball(art,key):
+	var ball=art.joint(root)
+	var color={"ball1":"f05a44","ball2":"4da9da","ball3":"ffbe32"}[key]
+	art.orb(ball,Vector3.ZERO,Vector3.ONE*.39,color)
+	art.orb(ball,Vector3.ZERO,Vector3(.41,.12,.41),"!fff4cd")
+	var origin=FIGHTER_LOCAL+Vector3.UP*2.
+	var dest=RIVAL_LOCAL+Vector3.UP*1.3
+	ball.position=origin
+	var tw=ball.create_tween()
+	tw.tween_method(func(t):
+		ball.position=origin.lerp(dest,t)+Vector3.UP*12.*t*(1.-t)
+		ball.rotation.z=t*TAU
+	,0.,1.,.62)
+	tw.tween_property(ball,"scale",Vector3.ONE*2.3,.12)
+	tw.tween_property(ball,"scale",Vector3.ONE*.01,.16)
+	tw.tween_callback(ball.queue_free)

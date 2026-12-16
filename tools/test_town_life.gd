@@ -66,7 +66,7 @@ func run():
 	check(g.ui.gold_lbl.text=="0" and g.ui.star_coin_lbl.text=="0","top currency UI 0/0")
 	check(g.ui.town_signs.has(4) and g.ui.town_signs.has(7) and g.ui.town_signs.has(9),"overhead signs built")
 	check(g.art.villagers.size()==4,"exactly 4 unique Blender NPCs")
-	check(not g.wild[1].visible and g.wild[2].visible and g.wild[3].visible,"unique pet hidden when owned")
+	check(g.wild[1].visible and g.wild[2].visible and g.wild[3].visible,"repeat capture after migration")
 
 	for id in [4,5,6,7,12]:
 		travel(id,"town_page")
@@ -103,14 +103,16 @@ func run():
 	p.equip(3)
 	check(j.pals==[0,1,2,3],"all visitors befriended")
 
-	# Confirm unique wild pet vanishes immediately upon victory
+	# Winning awards XP and starts a temporary respawn timer.
 	g.start_duel(2)
 	check(g.mode=="duel" and g.chosen==1,"combat unaffected")
 	g.battle_engine.enemy["hp"]=1
+	g.battle_engine.enemy.dodge=0
+	g.battle_engine.enemy.shield=0
 	g.act(0)
-	check(g.mode=="result" and 2 in g.friends,"won unique pet 2")
+	check(g.mode=="result" and 2 not in g.friends and g.growth.captain().level==2,"xp without auto capture")
 	g.return_home()
-	check(not g.wild[2].visible and not g.ui.tags[1].visible,"unique pet 2 vanished permanently")
+	check(not g.wild[2].visible and not g.ui.tags[1].visible,"respawn cooldown")
 	check(g.buddy.get_meta("pet_kind")==7,"return buddy")
 
 	g.queue_free()
@@ -121,7 +123,7 @@ func run():
 	await process_frame
 	j=g.life.journal
 	check(j.gold==0 and j.star_coins==0 and j.melody and j.companion==3,"reload state intact")
-	check(not g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload unique wild pets persisted")
+	check(g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload respawn timers")
 	if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("TOWN_LIFE ",count," FAILED ",errors)
 	quit(1 if errors else 0)

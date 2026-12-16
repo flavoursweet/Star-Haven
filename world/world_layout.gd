@@ -54,7 +54,7 @@ const REGIONS := [
 		"base_elevation": 14.0,
 		"peak_elevation": 28.0,
 		"danger": 1,
-		"level_range": "Lv.1–8",
+		"level_range": "Lv.1–16",
 		"color": Color("7cc95c"),
 		"accent": Color("ffe27a"),
 		"landmark": "金铃广场、星灵研究所、爪印诊所、晨光钟楼和风车坡",
