@@ -45,6 +45,10 @@ var report: Label
 var passive_lbl: Label
 var energy_lbl: Label
 var skill_btns=[]
+const SkillIcons=preload("res://ui/skill_icons.gd")
+var end_button:Button
+var swap_button:Button
+var catch_button:Button
 var special: Button
 var font: Font
 var bold: Font
@@ -519,8 +523,9 @@ func codex_detail(pid:int):
 	var icon:TextureRect=portrait(frame_box,pid,25,22,144)
 	if not owned:
 		icon.material=_get_gray_mat()
-	label(frame_box,"一级基础属性",0,180,194,24,14,"537180",true,1)
-	label(frame_box,"血%d  攻%d  防%d  速%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"]),int(pd["spd"])],8,208,178,28,14,INK,true,1)
+	label(frame_box,"一级基础属性",0,171,194,24,14,"537180",true,1)
+	label(frame_box,"血%d  攻%d  防%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"])],8,195,178,28,14,INK,true,1)
+	label(frame_box,"暴击 %.1f%%   闪避 %.1f%%"%[pd.crit,pd.dodge],6,221,182,25,13,INK,true,1)
 	var info_box=panel(p,246,78,344,256,"f6f1e3",20,"e5d9bc",2)
 	label(info_box,"特性 · "+str(pd["passive_name"]),18,16,308,28,17,"116b63",true,0)
 	var pdesc=Label.new()
@@ -531,14 +536,16 @@ func codex_detail(pid:int):
 	pdesc.add_theme_font_size_override("font_size",14)
 	pdesc.add_theme_color_override("font_color",Color("466870"))
 	label(info_box,"代表技能",18,98,308,26,16,INK,true,0)
-	var pool_keys:Array=BattleDataRef.pool(pid)
-	var sample_keys:Array=pool_keys.slice(3,7)
-	if pool_keys.size()>9 and str(pool_keys[9]) not in sample_keys:
-		sample_keys[sample_keys.size()-1]=pool_keys[9]
+	var sample_keys=[BattleDataRef.SPEC[pid][5]]
+	for key in BattleDataRef.SETS[pid]:
+		if key not in sample_keys and sample_keys.size()<4: sample_keys.append(key)
 	for idx in sample_keys.size():
 		var m_key:String=str(sample_keys[idx])
 		var m_arr:Array=BattleDataRef.MOVES[m_key]
-		label(info_box,"· %s（%s）"%[str(m_arr[0]),str(m_arr[5])],18,128+idx*28,308,26,14,"355568",false,0)
+		var glyph=rect(TextureRect.new(),info_box,14,128+idx*28,25,25)
+		glyph.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		glyph.texture=SkillIcons.texture(m_key)
+		label(info_box,"%s（%s）"%[str(m_arr[0]),str(m_arr[5])],43,128+idx*28,295,26,14,"355568",false,0)
 	button(p,"试演切磋",164,364,148,46,game.preview_duel.bind(pid),GOLD,INK,16)
 	if owned:
 		button(p,"查看仓库",330,364,148,46,collection.bind(0,0),MINT,WHITE,16)
@@ -546,6 +553,10 @@ func codex_detail(pid:int):
 		button(p,"返回图鉴",330,364,148,46,collection.bind(1,0),"e3dac4",INK,16)
 
 var hold_serial=0
+func _inspect_intent(e):
+	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed):
+		game.training.battle_menu("intent")
+
 func _inspect_down():
 	hold_serial+=1
 	var ticket=hold_serial
@@ -567,7 +578,7 @@ func duel():
 		var u=eng.player if i==0 else eng.enemy
 		var pd=p_data if i==0 else e_data
 		var ti=BattleDataRef.get_type_info(pd["type"])
-		var p=panel(battle,34 if i==0 else 850,20,396,120,"133651ee",22,"ffffff99",2,6)
+		var p=panel(battle,34 if i==0 else 850,20,396,141,"133651ee",22,"ffffff99",2,6)
 		badge(p,12,12,70,pd["id"])
 		label(p,pd["name"],92,8,120,34,22,WHITE,true,0)
 		var tp=panel(p,206,13,40,24,ti["color"],10)
@@ -578,51 +589,67 @@ func duel():
 		var bar=panel(p,92,48,290,14,"54dda9" if i==0 else "ff9060",7)
 		var sh_bar=panel(p,92,48,0,14,"8cefff",7)
 		var sh_lbl=label(p,"",294,65,88,22,13,"9cf4ff",true,2)
-		label(p,"Lv.%d  攻%d  防%d  速%d"%[u.level,u.atk,u.def,u.spd],92,65,196,22,13,"b9d9e6",false,0)
+		label(p,"Lv.%d  攻%d  防%d"%[u.level,u.atk,u.def],92,65,196,22,13,"b9d9e6",false,0)
 		var st_box=rect(Control.new(),p,92,90,292,24)
 		if i==0:
 			hp_me=value; ghost_me=ghost; bar_me=bar; shield_me=sh_bar; shield_lbl_me=sh_lbl; status_box_me=st_box
 		else:
 			hp_them=value; ghost_them=ghost; bar_them=bar; shield_them=sh_bar; shield_lbl_them=sh_lbl; status_box_them=st_box
 
-	intent_panel=panel(battle,446,20,388,88,"fff7dd",22,"ffffff",2,5)
+	intent_panel=panel(battle,446,20,388,96,"fff7dd",22,"ffffff",2,5)
+	intent_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	intent_panel.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	intent_panel.gui_input.connect(_inspect_intent)
 	intent=label(intent_panel,"",14,6,360,36,18,INK,true)
-	intent_sub=label(intent_panel,"",14,44,360,34,14,"586f78",true)
+	intent_sub=label(intent_panel,"",5,38,378,53,14,"586f78",true)
 
 	# Center-top stylized Move / Awakening Banner (pops during skill casts!)
 	banner_panel=panel(battle,425,120,430,48,"133651f2",20,"ffdc73",2,8)
 	banner_lbl=label(banner_panel,"",12,0,406,48,20,"fff9e4",true)
 	banner_panel.hide()
 
-	panel(battle,32,496,1216,210,"133651f2",24,"ffffff72",2,6)
-	report=label(battle,"",56,504,730,30,16,WHITE,true,0)
-	passive_lbl=label(battle,"被动 · "+p_data.passive_name+"  "+p_data.passive_desc,56,534,700,22,14,"9cf0db",false,0)
-	energy_lbl=label(battle,"星能",846,510,108,34,17,"ffdf94",true,2)
-	for j in 5:
-		panel(battle,968+j*50,520,44,17,"091f34",8)
-		energy.append(panel(battle,970+j*50,522,40,13,"ffcd4d",6))
+	panel(battle,32,478,1216,228,"133651f7",24,"ffffff72",2,6)
+	report=label(battle,"",54,485,770,30,16,WHITE,true,0)
+	passive_lbl=label(battle,"被动 · "+p_data.passive_name+"  "+p_data.passive_desc,54,515,780,22,14,"9cf0db",false,0)
+	energy_lbl=label(battle,"星能",844,493,154,34,19,"ffdf94",true,2)
+	for j in 3:
+		panel(battle,1015+j*71,500,64,21,"091f34",10)
+		energy.append(panel(battle,1018+j*71,503,58,15,"ffcd4d",8))
 	for idx in 6:
-		var btn=button(battle,"",54+idx*197,563,185,71,game.act.bind(idx),["fffbee","9de7d9","ffdc73","ffdc73","ffdc73","ffdc73"][idx],INK,15)
+		var sk=eng.player.skills[idx]
+		var btn=button(battle,"",52+idx*198,546,186,83,game.act.bind(idx),["fffbee","9de7d9","ffe598","ffe598","ffe598","ffe598"][idx],INK,16)
 		btn.button_down.connect(_inspect_down)
 		btn.button_up.connect(_inspect_up)
 		skill_btns.append(btn)
+		if not sk.key:
+			btn.text="待领悟"
+			continue
+		var icon=rect(TextureRect.new(),btn,9,7,40,40)
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.texture=SkillIcons.texture(sk.key)
+		label(btn,sk.name,51,9,95,34,18,INK,true,0)
+		var cost=panel(btn,146,10,30,30,NAVY,15)
+		label(cost,str(sk.cost),0,0,30,30,17,GOLD,true)
+		var value=label(btn,"",2,46,182,30,16,INK,true)
+		value.name="Value"
 		if idx==2: special=btn
 	for i in 4:
 		var action=game.training.battle_menu.bind(["swap","bag","ball","help"][i])
-		var btn=button(battle,["换宠  −2 星能","背包","捕获","技能详情"][i],54+235*i,644,222,45,action,MINT,WHITE,16)
+		var btn=button(battle,["换宠  1 能","背包","捕获  2 能","技能详情"][i],52+185*i,642,174,48,action,MINT,WHITE,17)
 		btn.disabled=eng.preview and i in [1,2]
-	button(battle,"撤退",994,644,232,45,game.return_home,"315978",WHITE,16)
+		if i==0: swap_button=btn
+		if i==2: catch_button=btn
+	button(battle,"撤退",792,642,145,48,game.return_home,"315978",WHITE,17)
+	end_button=button(battle,"结束回合",949,642,279,48,game.end_turn,GOLD,INK,19)
 
 func _draw_status_chips(box:Control, statuses:Dictionary):
 	for ch in box.get_children(): ch.queue_free()
-	var x=0
+	var i=0
 	for k in statuses.keys():
-		if not BattleDataRef.STATUS_META.has(k): continue
 		var m=BattleDataRef.STATUS_META[k]
-		var chip=panel(box,x,0,66,22,m["color"],9)
-		label(chip,"%s %d"%[m["label"],int(statuses[k])],0,0,66,22,12,INK,true)
-		x+=72
-		if x>220: break
+		var chip=panel(box,(i%4)*72,(i/4)*23,68,21,m.color,8)
+		label(chip,"%s %d"%[m.label,statuses[k]],0,0,68,21,12,INK,true)
+		i+=1
 
 func show_move_banner(text:String, border_hex:String="ffdc73", hold:float=0.85):
 	if not is_instance_valid(banner_panel): return
@@ -640,6 +667,7 @@ func show_move_banner(text:String, border_hex:String="ffdc73", hold:float=0.85):
 	tw.tween_callback(banner_panel.hide)
 
 func set_controls_locked(locked:bool):
+	end_button.disabled=locked or game.battle_engine.player.hp<=0 or game.battle_engine.finished
 	var eng=game.battle_engine
 	for idx in skill_btns.size():
 		if is_instance_valid(skill_btns[idx]):
@@ -676,8 +704,8 @@ func apply_snapshot(snap:Dictionary, animate:bool=true):
 	else:
 		shield_me.size.x=psw
 		shield_them.size.x=esw
-	shield_lbl_me.text="护盾 %d"%snap["p_shield"] if int(snap["p_shield"])>0 else ""
-	shield_lbl_them.text="护盾 %d"%snap["e_shield"] if int(snap["e_shield"])>0 else ""
+	shield_lbl_me.text="格挡 %d"%snap["p_shield"] if int(snap["p_shield"])>0 else ""
+	shield_lbl_them.text="格挡 %d"%snap["e_shield"] if int(snap["e_shield"])>0 else ""
 	_draw_status_chips(status_box_me,snap["p_statuses"])
 	_draw_status_chips(status_box_them,snap["e_statuses"])
 	energy_lbl.text="星能 %d / %d"%[int(snap["energy"]),BattleDataRef.MAX_ENERGY]
@@ -697,17 +725,32 @@ func duel_update(msg, animate_bars:bool=false):
 		intent_sub.text="本次换宠免费"
 	else:
 		var mv=eng.get_enemy_intent()
-		intent.text="对方将用「%s」  星能 %d / 5"%[mv.name,eu.charge]
-		intent_sub.text=("预计伤害 %d  ·  "%mv.est_dmg if mv.power else "")+mv.desc
+		intent.text="第 %d 轮  ·  "%(eng.turn+1)+(mv.name if mv.name else "持续伤害")
+		intent_sub.text=mv.desc+"\n预计剩余生命 %d  ·  普通命中  ·  点看明细"%mv.hp
 		intent_panel.add_theme_stylebox_override("panel",style("ffe0c4" if mv.heavy else "fff7dd",22,"ffffff",2,5))
 	report.text=msg
-	energy_lbl.text="星能 %d / %d"%[eng.energy,BattleDataRef.MAX_ENERGY]
-	for j in energy.size(): energy[j].visible=j<eng.energy
+	end_button.disabled=eng.finished or pu.hp<=0
+	swap_button.text="换宠  1 能" if pu.hp>0 else "免费换宠"
+	swap_button.disabled=not eng.party.keys().any(func(id): return eng.can_switch(id))
+	catch_button.disabled=not eng.can_item("ball1")
 	for idx in skill_btns.size():
-		var sk=pu["skills"][idx]
-		var tag=("−%d 能"%sk.cost) if sk.cost>0 else ("+%d 能"%sk.gain if sk.gain else "免费")
-		skill_btns[idx].text=("%s  %s\n%s"%[sk.name,tag,sk.desc]) if sk.key!="" else "待领悟"
-		skill_btns[idx].disabled=not eng.can_cast(idx)
+		var sk=pu.skills[idx]
+		var btn=skill_btns[idx]
+		btn.disabled=not eng.can_cast(idx)
+		if not sk.key: continue
+		var value=btn.get_node("Value")
+		var text=eng.preview_text(pu,eu,sk)
+		if sk.key in pu.spent: text="本场已用"
+		elif sk.key in pu.used: text="本轮已用"
+		value.text=text
+		value.add_theme_font_size_override("font_size",14 if text.length()>10 else 16)
+		var raw=roundi(sk.scale*pu.atk)
+		var actual=eng.damage(pu,eu,sk)
+		var tone=INK
+		if not btn.disabled:
+			if actual>raw or (eng.guard_value(pu,sk)>0 and pu.statuses.has("tough")): tone="007344"
+			elif actual<raw: tone="b62c28"
+		value.add_theme_color_override("font_color",Color(tone))
 
 func result(victory,_full,fresh):
 	banner_panel.hide()

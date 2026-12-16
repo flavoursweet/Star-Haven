@@ -31,6 +31,8 @@ func run():
 	while g.busy: await process_frame
 	g.act(0)
 	while g.busy: await process_frame
+	g.end_turn()
+	while g.busy: await process_frame
 	g.growth.rng.seed=123
 	g.growth.stock.ball3=1
 	t.battle_menu("ball")

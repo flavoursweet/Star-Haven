@@ -102,23 +102,43 @@ func select_pet(id):
 		save(r.use(a,item))
 		if r.stock.get(item,0)>0: list_pets(offset)
 		else: inventory()
-	else: detail()
+	else: detail(0)
 
-func detail():
+var skill_page=0
+func detail(page_no=-1):
+	if page_no>=0: skill_page=page_no
 	var a=r.pets[selected]
 	var s=D.get_pet(a.kind,a.level)
 	var p=frame("%s  #%d    Lv.%d"%[s.name,selected,a.level],list_pets.bind(offset))
 	ui.portrait(p,a.kind,40,89,172)
 	ui.label(p,D.QUALITY[a.q]+"  ·  "+s.passive_name,36,260,194,40,20,COLORS[a.q],true)
-	ui.label(p,s.passive_desc,22,298,224,32,14,TEAL,true)
-	ui.label(p,"生命  %d / %d     经验  %d / %d     攻 %d   防 %d   速 %d   暴击 %.1f%%   闪避 %.1f%%"%[a.hp,s.hp,a.xp,D.need(a.level),s.atk,s.def,s.spd,s.crit,s.dodge],244,81,716,40,16,INK,true,0)
+	pages.paragraph(p,s.passive_desc,35,293,199,60,14,TEAL).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	ui.label(p,"生命  %d / %d     经验  %d / %d     攻 %d   防 %d   暴击 %.1f%%   闪避 %.1f%%"%[a.hp,s.hp,a.xp,D.need(a.level),s.atk,s.def,s.crit,s.dodge],244,81,716,40,16,INK,true,0)
 	ui.label(p,"已装备 %d / 4    点已装备技能卸下，再点其他技能装上。未领悟 %d 次"%[a.slots.size(),a.miss.size()],244,121,710,32,15,TEAL,true,0)
-	for i in a.known.size():
-		var key=a.known[i]
+	var sim=g.battle_engine
+	var unit=sim.unit(a.kind,a.level,"player",[])
+	var neutral={"statuses":{},"shield":0,"hp":s.max_hp}
+	for i in 10:
+		var index=skill_page*10+i
+		if index>=a.known.size(): break
+		var key=a.known[index]
 		var m=D.MOVES[key]
 		var on=key in a.slots
-		var tag=("耗%d"%m[2]) if m[2]>=0 else ("回%d"%-m[2])
-		ui.button(p,("%d · "%(a.slots.find(key)+1) if on else "")+m[0]+"  "+D.RARITY[m[1]]+"  "+tag+"能\n"+m[5],242+i%2*352,159+(i/2)*63,341,56,toggle.bind(key),TEAL if on else SOFT,PAPER if on else INK,15)
+		var sk=D.skill(key,s.type)
+		var dmg=sim.damage(unit,neutral,sk)
+		var line=sim.preview_text(unit,neutral,sk)
+		if sk.effect=="drain": line="伤害%d  ·  吸血30%%"%dmg
+		if sk.effect=="heal": line="净化  ·  回复%d"%ceili(s.max_hp*.24)
+		var caption=("%d · "%(a.slots.find(key)+1) if on else "")+m[0]+"  "+D.RARITY[m[1]]+"  %d能"%sk.cost
+		var btn=ui.button(p,"",242+i%2*352,159+(i/2)*63,341,56,toggle.bind(key),TEAL if on else SOFT,PAPER if on else INK,15)
+		var icon=ui.rect(TextureRect.new(),btn,12,7,42,42)
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.texture=ui.SkillIcons.texture(key)
+		ui.label(btn,caption,59,2,270,27,16,PAPER if on else INK,true,0)
+		ui.label(btn,line,59,28,270,25,14,PAPER if on else INK,false,0)
+	if a.known.size()>10:
+		ui.button(p,"上一页",445,481,122,45,detail.bind(0),SOFT,INK,16).disabled=skill_page==0
+		ui.button(p,"下一页",600,481,122,45,detail.bind(1),SOFT,INK,16).disabled=skill_page==1
 	if section=="lab":
 		ui.button(p,"补习  60 金币",36,370,182,50,change.bind("learn"),TEAL,PAPER,16).disabled=a.miss.is_empty()
 		ui.button(p,"送交研究所",36,438,182,50,confirm_release,GOLD,INK,16).disabled=a.locked or selected in r.team or a.kind==0
@@ -236,24 +256,38 @@ func battle_menu(kind):
 	var b=g.battle_engine
 	if b.finished: return
 	var p=ui.modal(792,442)
-	var titles={"swap":"更换出战星灵","bag":"药水  ·  剩余 %d 次"%(3-b.potions),"ball":"捕获  ·  生命越低越容易","help":"招式与被动"}
+	var titles={"intent":"对方行动预告","swap":"更换出战星灵","bag":"药水  ·  本轮剩余 %d 次"%(1-b.potions),"ball":"捕获  ·  生命越低越容易","help":"招式与被动"}
 	ui.label(p,titles[kind],32,21,596,44,24,INK,true,0)
 	ui.button(p,"返回",644,20,118,44,ui.overlay.hide,TEAL,PAPER,17)
+	if kind=="intent":
+		var mv=b.get_enemy_intent()
+		ui.label(p,"现在结束回合    ·    预计生命 %d → %d"%[b.player.hp,mv.hp],35,83,720,41,22,INK,true,0)
+		ui.label(p,"本轮末持续效果   生命 %+d    ·    当前格挡 %d"%[-mv.tick_loss,b.player.shield],35,130,720,35,16,TEAL,true,0)
+		for i in mv.details.size():
+			ui.label(p,"%d    %s"%[i+1,mv.details[i]],35,180+i*48,724,45,18,INK,true,0)
+		ui.label(p,"以上按普通命中计算，每段可能闪避或暴击。",35,357,730,45,17,TEAL,true,0)
+		return
 	if kind=="help":
 		for i in 6:
 			var sk=b.player.skills[i]
-			var damage=b.damage(b.player,b.enemy,sk)
-			ui.label(p,"%s    %s  %s"%[sk.name,sk.desc,("· 预计伤害 %d"%damage) if damage else ""],40,75+i*43,712,40,17,INK,true,0)
-		ui.label(p,"对手被动 · "+b.enemy.passive_name+"  "+b.enemy.passive_desc,40,345,712,43,17,TEAL,true,0)
+			if not sk.key: continue
+			var limit="每场一次" if sk.key in D.ONCE else ("可重复" if i<2 else "每轮一次")
+			ui.label(p,"%s  ·  %d 能  ·  %s    %s    %s"%[sk.name,sk.cost,limit,b.preview_text(b.player,b.enemy,sk),sk.desc],30,75+i*38,736,36,16,INK,true,0)
+		ui.label(p,"对手 · "+b.enemy.passive_name+"  "+b.enemy.passive_desc,30,306,720,33,15,TEAL,true,0)
+		for i in 2:
+			var u=b.player if i==0 else b.enemy
+			ui.label(p,"%s  暴击 %.1f%%  闪避 %.1f%%"%[u.name,u.crit if not b.tutorial else 0.,u.dodge if not b.tutorial else 0.],30+i*361,343,355,30,15,INK,true,0)
+		ui.label(p,"普通命中数值，格挡先扣。每段独立判定，暴击 ×1.5。",30,379,507,40,15,INK,false,0)
+		ui.button(p,"状态说明",566,378,188,44,status_help,TEAL,PAPER,16)
 		return
 	if kind=="swap":
 		for i in r.team.size():
 			var id=r.team[i]
 			var u=b.party[id]
 			ui.portrait(p,u.id,42,84+91*i,78)
-			ui.label(p,"%s #%d  Lv.%d  生命 %d/%d  星能 %d"%[u.name,id,u.level,u.hp,u.max_hp,u.charge],135,91+i*91,452,58,18,INK,true,0)
+			ui.label(p,"%s #%d  Lv.%d  生命 %d/%d"%[u.name,id,u.level,u.hp,u.max_hp],135,91+i*91,452,58,18,INK,true,0)
 			ui.button(p,"出战中" if b.active==id else "换上",601,92+i*91,150,55,g.switch_pet.bind(id),GOLD,INK).disabled=not b.can_switch(id)
-		ui.label(p,"每回合限一次，扣当前星灵 2 星能，不消耗回合。倒下后可免费换宠。",24,370,744,44,16,TEAL,true)
+		ui.label(p,"每轮主动换宠限一次，消耗 1 星能。倒下后可免费换宠。",24,370,744,44,16,TEAL,true)
 		return
 	var keys=["ball1","ball2","ball3"] if kind=="ball" else ["hp1","hp2","hp3","en1","en2","en3"]
 	for i in keys.size():
@@ -265,5 +299,15 @@ func battle_menu(kind):
 		var btn=ui.button(p,msg,44+(i/3)*360,92+(i%3)*88,width,72,g.use_item.bind(key),GOLD,INK,17)
 		btn.disabled=not g.can_item(key)
 		Icons.put(ui,btn,key,12,9,54)
-	ui.label(p,"使用一次消耗一个回合。捕获成功后才会揭晓品质。",30,370,732,45,16,TEAL,true)
+	ui.label(p,"捕获消耗 2 星能，药水免费。每轮仅可使用 1 瓶药水。",30,370,732,45,16,TEAL,true)
 
+
+func status_help():
+	var p=ui.modal(790,510)
+	ui.label(p,"战斗状态",30,14,450,49,24,INK,true,0)
+	ui.button(p,"返回",634,17,130,46,battle_menu.bind("help"),TEAL,PAPER,17)
+	var i=0
+	for m in D.STATUS_META.values():
+		ui.label(p,m.label+"    "+m.desc,40,74+i*45,710,42,17,INK,true,0)
+		i+=1
+	ui.label(p,"格挡在己方下轮开始时清空。持续伤害与反击直接扣生命。",39,442,714,45,16,TEAL,true,0)

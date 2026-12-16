@@ -1603,7 +1603,7 @@ func attack():
 
 
 func power():
-	return int(battle_engine.player["skills"][2].get("power",24))
+	return battle_engine.damage(battle_engine.player,battle_engine.enemy,battle_engine.player.skills[2])
 
 
 func _sync_battle_mirrors():
@@ -1660,7 +1660,7 @@ func start_duel(k,trial=false):
 	bgm.notify_user_gesture()
 	bgm.reset_battle_track()
 	ui.duel()
-	ui.duel_update("普攻和防守积攒星能。压低对方生命，再抛出星灵球。")
+	ui.duel_update("每轮 3 星能，可连续出招。点结束回合后对方行动。")
 	if DisplayServer.get_name()=="headless":
 		chime(494)
 		return
@@ -1705,15 +1705,14 @@ func switch_pet(id):
 	ui.battle.hide()
 	ui.battle.queue_free()
 	ui.duel()
-	ui.duel_update("换上 "+ui.pet_name(chosen)+"  ·  本回合仍可行动")
+	ui.duel_update("换上 "+ui.pet_name(chosen))
+
+func end_turn():
+	if busy or mode!="duel" or ui.overlay.visible: return
+	play_result(battle_engine.end_turn())
 
 func can_item(key):
-	var b=battle_engine
-	if busy or mode!="duel" or b.preview or b.finished or b.player.hp<=0 or growth.stock.get(key,0)<1: return false
-	if key.begins_with("ball"): return true
-	if b.potions>=3: return false
-	if key.begins_with("hp"): return b.player.hp<b.player.max_hp
-	return key.begins_with("en") and b.energy<5
+	return not busy and mode=="duel" and growth.stock.get(key,0)>0 and battle_engine.can_item(key)
 
 func use_item(key):
 	if not can_item(key): return
@@ -1846,7 +1845,7 @@ func _spawn_beat_popups(evs:Array):
 		match ev["type"]:
 			"shield":
 				var is_e:bool=ev["side"]=="enemy"
-				ui.popup_number(is_e,"护盾 +%d"%ev["amount"],"8ef4ff",0.02,e_stack if is_e else p_stack,false)
+				ui.popup_number(is_e,"格挡 +%d"%ev["amount"],"8ef4ff",0.02,e_stack if is_e else p_stack,false)
 				if is_e: e_stack+=44.0
 				else: p_stack+=44.0
 			"hit":
@@ -1857,11 +1856,11 @@ func _spawn_beat_popups(evs:Array):
 				var col:="fff6d7" if is_e else "ffae85"
 				var is_big:=false
 				if ev["broke_shield"]:
-					word="破盾 −%d"%total_d
+					word="破防 −%d"%int(ev["hp_dmg"])
 					col="ffdc6e"
 					is_big=true
 				elif int(ev["hp_dmg"])==0 and int(ev["shield_dmg"])>0:
-					word="护盾格挡"
+					word="格挡"
 					col="8ffff0"
 				else:
 					var prefix:="暴击 " if mult>1.05 else ""

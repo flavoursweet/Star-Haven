@@ -74,9 +74,10 @@ func run():
 	check(g.target_id==1,"world click wild")
 	walk()
 	if g.mode=="duel":
-		for k in [0,1,2,0]:
+		for k in [0,1,0,-1,2,0]:
 			if g.mode!="duel": break
-			g.act(k)
+			if k<0: g.end_turn()
+			else: g.act(k)
 			while g.busy: await process_frame
 		check(g.mode=="result" and 1 not in g.friends and g.growth.captain().level==2,"win, XP and no automatic capture")
 		g.return_home()

@@ -15,10 +15,15 @@ func _initialize():
 			while p.level<g.D.LEVELS[k]: g.gain(p,g.D.need(p.level))
 			b.begin(g,k)
 			while not b.finished and b.turn<40:
+				if b.energy==0:
+					b.end_turn()
+					continue
 				var best=0
 				for i in 6:
-					if b.can_cast(i) and b.player.skills[i].power>b.player.skills[best].power: best=i
-				if b.intent.cost>=3 and b.get_enemy_intent().est_dmg>=b.player.hp and b.enemy.hp>b.damage(b.player,b.enemy,b.player.skills[best]): best=1
+					if not b.can_cast(i): continue
+					var sk=b.player.skills[i]
+					var prev=b.player.skills[best]
+					if b.damage(b.player,b.enemy,sk)*sk.hits>b.damage(b.player,b.enemy,prev)*prev.hits: best=i
 				b.execute_turn(best)
 			if b.won: wins+=1
 			turns+=b.turn

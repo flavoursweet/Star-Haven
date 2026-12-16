@@ -310,7 +310,7 @@ func xiaojian_talk():
 	ui.portrait(badge_box,15,12,8,98)
 	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.10）",124,14,420,30,19,INK,true,0)
 	ui.label(badge_box,"剑系  ·  特性：剑心澄明（暴击率 +10%）",124,46,420,26,15,TEAL,true,0)
-	ui.label(badge_box,"专属技：苍羽剑舞（威力 165 · 破防）",124,74,420,26,15,"8c4e18",false,0)
+	ui.label(badge_box,"专属技：苍羽剑舞（二连击 · 易伤 2 轮）",124,74,420,26,15,"8c4e18",false,0)
 	ui.button(p,"切磋 · 剑羽狼",588,354,270,56,func():
 		close()
 		g.preview_duel(15)

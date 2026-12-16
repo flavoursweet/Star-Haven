@@ -61,6 +61,7 @@ func run():
 	g.preview_duel(1)
 	g.act(2)
 	g.act(0)
+	g.end_turn()
 	g.act(2)
 	g.return_home()
 	check(s.stage==1 and j.gold==0 and not s.rabbit_seen,"no trial payout")
@@ -69,6 +70,7 @@ func run():
 	if g.mode=="duel":
 		g.act(2)
 		g.act(0)
+		g.end_turn()
 		g.act(2)
 		check(s.stage==2 and j.gold==3 and r.fee(r.captain())==0,"first win")
 		g.return_home()

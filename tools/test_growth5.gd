@@ -74,14 +74,12 @@ func run():
 	b.begin(r,12)
 	b.enemy.hp=999
 	b.enemy.max_hp=999
-	b.player.charge=3
-	b.energy=3
-	var action=b.intent.key
-	check(b.switch_to(2) and b.party[1].charge==1,"pay energy")
-	check(not b.switch_to(1) and b.intent.key==action and b.turn==0,"intent locked")
+	var action=b.intent.duplicate(true)
+	check(b.switch_to(2) and b.energy==2,"pay one energy")
+	check(not b.switch_to(1) and b.intent==action and b.turn==0,"intent locked")
 	b.player.hp=0
 	check(b.switch_to(3),"forced switch")
-	check(b.energy==1,"separate energy")
+	check(b.energy==2,"forced switch preserves shared energy")
 	var dir=OS.get_environment("WINDBELL_QA_DIR")
 	if dir.is_empty(): dir="user://"
 	var path=dir.path_join("growth-%d.cfg"%Time.get_ticks_usec())
@@ -137,11 +135,10 @@ func run():
 	r.stock.en1=4
 	for i in 3:
 		b.energy=0
-		b.player.charge=0
 		g.use_item("en1")
-	check(b.turn==3 and b.potions==3 and not g.can_item("en1") and r.stock.en1==1,"item cap")
-	b.energy=2
-	b.player.charge=2
+		check(b.energy==1 and not g.can_item("en1"),"one free potion per round")
+		g.end_turn()
+	check(b.turn==3 and b.potions==0 and b.energy==3 and r.stock.en1==1,"item cap")
 	g.switch_pet(2)
 	check(g.chosen==1 and b.turn==3 and b.player.id==1,"stage swap")
 	b.enemy.hp=1
@@ -155,14 +152,12 @@ func run():
 	var before_loss=j.gold
 	g.start_duel(13)
 	b.enemy.atk=999
-	b.intent=D.skill("cut","water")
-	b.enemy.charge=5
 	for i in 3:
 		if g.mode!="duel": break
 		b.player.hp=1
 		b.player.dodge=0
-		b.intent=D.skill("hit","water")
-		g.act(0)
+		b.intent=[D.skill("hit","water")]
+		g.end_turn()
 		if not b.finished:
 			for id in r.team:
 				if b.can_switch(id):

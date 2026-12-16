@@ -33,6 +33,8 @@ func restore(c,old,selected):
 	if c.has_section_key("growth","pets"):
 		for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift"]:
 			set(key,c.get_value("growth",key,get(key)))
+		for p in pets.values():
+			p.hp=D.get_pet(p.kind,p.level).hp
 	else:
 		for k in old:
 			if k!=0: add(k,1,1)
@@ -48,7 +50,7 @@ func add(k,lv,q):
 	next_id+=1
 	var p={"uid":id,"kind":k,"q":q,"level":1,"xp":0,"hp":D.get_pet(k).hp,"known":[],"slots":[],"miss":[],"streak":0,"locked":k==0}
 	pets[id]=p
-	learn(p,"bud" if k==0 else D.SCHOOLS[D.SPEC[k][8]][0])
+	learn(p,D.SPEC[k][5])
 	if team.size()<3: team.append(id)
 	while p.level<lv: gain(p,D.need(p.level))
 	return p
@@ -113,7 +115,7 @@ func offers():
 	var result=ITEMS.keys()
 	var rare=[]
 	for key in D.MOVES:
-		if key=="bud": continue
+		if key in ["bud","sword_plume"]: continue
 		var rarity=D.MOVES[key][1]
 		if rarity in [0,1]: result.append(key)
 		if rarity==2: rare.append(key)
