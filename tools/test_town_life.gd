@@ -48,7 +48,7 @@ func run():
 	if tmp.is_empty(): tmp="user://"
 	var file=tmp.path_join("town-life-%d.cfg"%Time.get_ticks_usec())
 	var legacy=ConfigFile.new()
-	legacy.set_value("world","explore_collected",["wb25_00","wb25_06","wb25_11"])
+	legacy.set_value("world","explore_collected",["wb25_00","wb25_06"])
 	legacy.set_value("island","friends",[0,1])
 	legacy.set_value("island","active",1)
 	legacy.save(file)
@@ -62,45 +62,34 @@ func run():
 	var l=g.life
 	var j=l.journal
 	var p=l.pages
-	check(j.stock==[14,2,2] and g.chosen==1,"legacy credit")
-	g._collect_explore_id("wb25_00")
-	check(j.stock==[14,2,2],"no duplicates")
-	g._collect_explore_id("wb25_01")
-	check(j.stock==[22,2,2],"new chest")
-	for id in range(4,9):
+	check(j.gold==0 and j.star_coins==0,"default zero currency")
+	check(g.ui.gold_lbl.text=="0" and g.ui.star_coin_lbl.text=="0","top currency UI 0/0")
+	check(g.ui.town_signs.has(4) and g.ui.town_signs.has(7) and g.ui.town_signs.has(9),"overhead signs built")
+	check(g.art.villagers.size()==4,"exactly 4 unique Blender NPCs")
+	check(not g.wild[1].visible and g.wild[2].visible and g.wild[3].visible,"unique pet hidden when owned")
+
+	for id in [4,5,6,7,12]:
 		travel(id,"town_page")
-		if id<8: p.claim([0,3,2,1][id-4])
 		p.close()
 		await process_frame
-	check(j.jobs==[1,1,1,1],"four jobs accepted")
-	travel(12,"town_page")
-	p.trade(3)
-	check(j.stock==[19,2,3],"purchase")
-	p.claim(3)
-	p.claim(3)
-	check(j.stock[0]==25,"no double payment")
-	p.close()
-	counter(2)
-	p.trade(1)
-	check(j.baked and j.stock==[25,1,5],"baking")
-	p.claim(1)
+
+	counter(1)
 	leave()
 	await process_frame
+
 	for i in [0,1]:
 		travel(i,"town_page")
 		check(i in j.seen,"observation")
 		p.equip(i)
 		check(j.companion==i and g.chosen==1 and g.buddy.get_meta("pet_kind")==i+4,"separate buddy")
 		await process_frame
-	counter(1)
-	p.claim(0)
-	p.research()
-	leave()
+
 	check(not l.guests[2].visible and not l.guests[3].visible,"day lock")
 	g.found=[0,1,2]
 	g.goal=3
 	g.collect()
 	check(l.guests[2].visible and not l.guests[3].visible,"dusk")
+
 	travel(2,"town_page")
 	p.equip(2)
 	counter(3)
@@ -108,16 +97,22 @@ func run():
 	check(not j.melody and p.tune.is_empty(),"wrong melody")
 	for i in [1,2,0]: p.ring(i)
 	check(j.melody and l.guests[3].visible,"secret encounter")
-	p.claim(2)
 	leave()
+
 	travel(3,"town_page")
 	p.equip(3)
-	check(j.jobs==[2,2,2,2] and j.pals==[0,1,2,3],"completed")
-	g.start_duel(1)
+	check(j.pals==[0,1,2,3],"all visitors befriended")
+
+	# Confirm unique wild pet vanishes immediately upon victory
+	g.start_duel(2)
 	check(g.mode=="duel" and g.chosen==1,"combat unaffected")
+	g.battle_engine.enemy["hp"]=1
+	g.act(0)
+	check(g.mode=="result" and 2 in g.friends,"won unique pet 2")
 	g.return_home()
+	check(not g.wild[2].visible and not g.ui.tags[1].visible,"unique pet 2 vanished permanently")
 	check(g.buddy.get_meta("pet_kind")==7,"return buddy")
-	var snapshot=j.stock.duplicate()
+
 	g.queue_free()
 	await process_frame
 	g=load("res://island.tscn").instantiate()
@@ -125,10 +120,8 @@ func run():
 	root.add_child(g)
 	await process_frame
 	j=g.life.journal
-	check(j.stock==snapshot,"reload no double credit")
-	check(j.jobs==[2,2,2,2] and j.melody and j.companion==3 and g.chosen==1,"reload quest and follower")
-	j.stock=[0,0,0]
-	check(not j.trade(false) and not j.trade(true) and j.stock==[0,0,0],"empty wallet")
+	check(j.gold==0 and j.star_coins==0 and j.melody and j.companion==3,"reload state intact")
+	check(not g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload unique wild pets persisted")
+	if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("TOWN_LIFE ",count," FAILED ",errors)
 	quit(1 if errors else 0)
-

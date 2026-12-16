@@ -50,9 +50,9 @@ func enter(id):
 	glow.light_color=Color("ffda97")
 	glow.omni_range=10.
 	glow.light_energy=2.1 if g.night else .76
-	clerk=g.art.explorer(root)
-	g.art.outfit(clerk,[0,0,3,2][id])
-	g.art.batch_costume(clerk,"room%d"%id,true)
+	var room_npcs=[0,0,1,3]
+	clerk=g.art.npc_char(root,room_npcs[id])
+	clerk.scale=Vector3.ONE*0.87
 	clerk.position=Vector3(0,.22,-3.19)
 	actor=g.art.ranger(root)
 	actor.position=Vector3(0,.12,2.52)
@@ -80,7 +80,7 @@ func enter(id):
 	ui.label(title,g.art.STOPS[id][0],19,4,230,42,23,ui.WHITE,true,0)
 	ui.label(title,["","自然观察室","草药工坊","三铃琴房"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
 	ui.button(hud,"回到小镇",1086,26,164,52,leave,ui.NAVY,ui.WHITE)
-	control=ui.button(hud,"",498,628,284,62,visit)
+	control=ui.button(hud,"",0,0,152,36,visit,ui.GOLD,ui.INK,16)
 	ui.joystick.reparent(hud,false)
 	ui.joystick.visible=ui.touch_ui_active
 	destination=null
@@ -124,7 +124,7 @@ func tick(dt):
 			if visiting:
 				visiting=false
 				actor.rotation.y=PI
-				life.get_ref().pages.job(index-1)
+				life.get_ref().pages.talk([0,0,3,2][index],index)
 				return
 	var active=walk.length()>.01
 	if active:
@@ -139,7 +139,11 @@ func tick(dt):
 		pal.position=pal.position.move_toward(actor.position,minf(dt*6.,d.length()-1.21))
 		pal.rotation.y=atan2(d.x,d.z)
 	pal.get_child(1).position.y=(.98 if life.get_ref().current_pet() in [2,3,5] else .62)+.119*absf(sin(g.elapsed*3.2))
-	control.text=("走近  ·  " if actor.position.z>-.45 else "交谈  ·  ")+["","栗安","芙萝","诺尔"][index]
+	var clerk_name:String=["","小莹","小奇","小翔"][index]
+	var close_enough:bool=actor.position.z<=0.1
+	control.text=("交谈 · %s  E" if (close_enough and not ui.touch_ui_active) else "%s")%clerk_name if close_enough else clerk_name
+	var head_screen:Vector2=g.camera.unproject_position(clerk.global_position+Vector3.UP*2.05)
+	control.position=Vector2(clampf(head_screen.x-76.0,40.0,1080.0),clampf(head_screen.y-42.0,96.0,560.0))
 
 func leave():
 	if not index: return

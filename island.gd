@@ -12,9 +12,20 @@ const Continent=preload("res://world/continent_builder.gd")
 const ExploreMgr=preload("res://world/exploration_manager.gd")
 const BattleEngineCls=preload("res://core/battle_engine.gd")
 const BattleStageCls=preload("res://world/battle_stage.gd")
+const BgmMgrCls=preload("res://core/bgm_manager.gd")
 
 const WINDBELL_ORIGIN=Vector3(-145.0,14.0,255.0)
 const SPAWNS=[Vector3.ZERO,Vector3(-1.44,0,4.28),Vector3(-14.1,0,14.87),Vector3(13,0,3)]
+const WILD_IDS=[1,2,3,8,9,10,11,12,13]
+const EXTRA_SPAWNS={
+	8: Vector3(-12.5,0.0,-13.5),
+	9: Vector3(-16.1,0.24,9.6),
+	10: Vector3(-4.2,0.0,12.6),
+	11: Vector3(14.8,0.0,13.4),
+	12: Vector3(2.8,0.0,-5.8),
+	13: Vector3(-19.2,0.28,8.2),
+}
+const EXTRA_YAW={8:0.55, 9:0.75, 10:-0.35, 11:-1.85, 12:-0.42, 13:0.35}
 const PATTERNS=[[],[2,5,2,3],[5,3,2,6],[3,6,4,5]]
 const RADIUS=47.
 
@@ -33,11 +44,13 @@ var continent=Continent.new()
 var explore=ExploreMgr.new()
 var battle_engine=BattleEngineCls.new()
 var battle_stage=BattleStageCls.new()
+var bgm=BgmMgrCls.new()
 var camera=Camera3D.new()
 var windbell_hub:Node3D
 var hero:Node3D
 var buddy:Node3D
 var wild=[null]
+var wild_map:Dictionary={}
 var arena:Node3D
 var marker:Node3D
 var elapsed=0.0
@@ -122,6 +135,23 @@ func _ready():
 		w.position.y=sample_stand_y(w.position.x,w.position.z)
 		w.rotation.y=-SPAWNS[i].x*0.112
 		wild.append(w)
+		wild_map[i]=w
+	for k in [8,9,10,11,12,13]:
+		var w=art.pet(self,k)
+		var lp:Vector3=EXTRA_SPAWNS[k]
+		if k in [9,13]:
+			w.position=wb_world(lp)
+			w.get_child(0).visible=false
+		else:
+			if not walkable_local(lp):
+				var cell_pt=nearest_cell(lp)
+				if cell_pt!=null:
+					lp=local_point(cell_pt)
+			w.position=wb_world(lp)
+			w.position.y=sample_stand_y(w.position.x,w.position.z)
+		w.rotation.y=float(EXTRA_YAW.get(k,0.0))
+		wild_map[k]=w
+		registry.register_entity("windbell_wild_%d"%k,"wild_pet","windbell_plains",w.position,{"pet_id":k})
 	art.walks_setup(self)
 	marker=art.joint(self)
 	art.ring(marker,Vector3.UP*0.12,0.42,0.045,"!fff3ad")
@@ -146,10 +176,12 @@ func _ready():
 	refresh_quest()
 	ui.refresh_quality(quality.get_tier_label())
 	ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
+	ui.refresh_currency(life.journal.gold,life.journal.star_coins)
 	_update_current_region(true)
 	ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	if migrating:
 		if save_game(): info("上次结识的伙伴也来参加星灵群岛冒险了。",3.0)
+	bgm.setup(self)
 	_handle_capture_args()
 
 
@@ -320,7 +352,7 @@ func restore():
 	var stored=c.get_value("island","friends",[])
 	if stored is Array:
 		for k in stored:
-			if k is int and k in [1,2,3] and k not in friends: friends.append(k)
+			if k is int and k in [1,2,3,8,9,10,11,12,13] and k not in friends: friends.append(k)
 	var selected=c.get_value("island","active",0)
 	if selected in friends: chosen=selected
 	sound_on=c.get_value("island","sound",true)==true
@@ -345,6 +377,7 @@ func save_game():
 	if c.save(save_path)!=OK:
 		info("本地存档未能写入，请检查目录权限。",6.0)
 		return false
+	ui.refresh_currency(life.journal.gold,life.journal.star_coins)
 	return true
 
 
@@ -363,10 +396,12 @@ func new_buddy():
 	buddy.rotation.y=0.22
 	if lit: art.crown(buddy)
 	ui.refresh()
-	for i in range(1,4):
-		wild[i].visible=windbell_hub.visible and (i not in friends or (friends.size()==4 and i!=chosen))
-		ui.tags[i-1].visible=wild[i].visible
-		if i in friends: ui.tags[i-1].text="    切磋"
+	for k in WILD_IDS:
+		var wn:Node3D=wild_map.get(k)
+		if wn:
+			wn.visible=windbell_hub.visible and (k not in friends)
+		if ui.pet_tags.has(k):
+			ui.pet_tags[k].visible=wn!=null and wn.visible
 
 
 func info(msg,seconds=2.4):
@@ -432,8 +467,78 @@ func sfx_impact(kind:String):
 	player.play()
 
 
+func sfx_battle_cue(kind:String):
+	if not sound_on or AudioServer.get_driver_name()=="Dummy": return
+	var key="cue_"+kind
+	if not audio_cache.has(key):
+		var rate:=22050
+		var dur:=0.26 if kind=="throw" else (0.48 if kind=="summon" else (0.96 if kind=="victory" else (0.86 if kind=="defeat" else 0.56)))
+		var n_samp:=int(round(dur*rate))
+		var wav:=AudioStreamWAV.new()
+		wav.mix_rate=rate
+		wav.format=AudioStreamWAV.FORMAT_16_BITS
+		var samples:=PackedByteArray()
+		samples.resize(n_samp*2)
+		var rng_c:=RandomNumberGenerator.new()
+		rng_c.seed=7312
+		for i in n_samp:
+			var t:=float(i)/float(rate)
+			var v:=0.0
+			if kind=="throw":
+				var f:=lerpf(210.0,680.0,minf(1.0,t/0.22))
+				var env_w:=sin(PI*minf(1.0,t/0.25))
+				v=env_w*(sin(TAU*f*t)*0.45+rng_c.randf_range(-0.35,0.35)*0.45)
+			elif kind=="summon":
+				var notes:=[523.25,659.25,783.99,1046.50]
+				for ni in notes.size():
+					var nt:=t-float(ni)*0.055
+					if nt>0.0:
+						var e:=minf(1.0,nt*90.0)*exp(-nt*8.5)
+						v+=e*(sin(TAU*notes[ni]*nt)*0.42+0.18*sin(TAU*notes[ni]*2.0*nt))
+			elif kind=="victory":
+				var seq:=[[0.0,392.0,0.14],[0.12,523.25,0.14],[0.24,659.25,0.14],[0.38,783.99,0.52]]
+				for item in seq:
+					var st:float=item[0]
+					var freq_v:float=item[1]
+					var hold:float=item[2]
+					if t>=st:
+						var nt:=t-st
+						var e:=minf(1.0,nt*70.0)*exp(-nt*(12.0 if hold<0.2 else 3.6))
+						v+=e*(sin(TAU*freq_v*nt)*0.45+0.24*sin(TAU*freq_v*2.0*nt)+0.10*sin(TAU*freq_v*3.0*nt))
+				if t>=0.38:
+					var ct:=t-0.38
+					v+=minf(1.0,ct*70.0)*exp(-ct*3.2)*sin(TAU*1046.50*ct)*0.32
+			elif kind=="defeat":
+				var seq_d:=[[0.0,329.63],[0.17,293.66],[0.34,261.63],[0.52,220.00]]
+				for item in seq_d:
+					var st:float=item[0]
+					var freq_d:float=item[1]
+					if t>=st:
+						var nt:=t-st
+						var e:=minf(1.0,nt*55.0)*exp(-nt*5.2)
+						v+=e*(sin(TAU*freq_d*nt)*0.55+0.15*sin(TAU*freq_d*2.0*nt))
+			else:
+				# "loot" sparkling reward chime
+				var lnotes:=[659.25,830.61,987.77,1318.51]
+				for li in lnotes.size():
+					var nt:=t-float(li)*0.07
+					if nt>0.0:
+						var e:=minf(1.0,nt*80.0)*exp(-nt*7.8)
+						v+=e*(sin(TAU*lnotes[li]*nt)*0.44+0.20*sin(TAU*lnotes[li]*2.0*nt))
+			samples.encode_s16(2*i,clampi(roundi(v*5800.0),-30000,30000))
+		wav.data=samples
+		audio_cache[key]=wav
+	var player:=AudioStreamPlayer.new()
+	add_child(player)
+	player.stream=audio_cache[key]
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
 func sound_switch():
 	sound_on=not sound_on
+	bgm.notify_user_gesture()
+	bgm.tick(0.25,sound_on,mode,current_region_id,hero.position.distance_to(WINDBELL_ORIGIN))
 	ui.mute.text="音效  开" if sound_on else "音效  关"
 	chime(880)
 	save_game()
@@ -501,8 +606,9 @@ func set_outside_paused(paused:bool):
 	continent.world_root.visible=not paused
 	explore.root.visible=not paused
 	windbell_hub.visible=not paused and current_region_id=="windbell_plains"
-	for k in range(1,4):
-		wild[k].visible=windbell_hub.visible and (k not in friends or (friends.size()==4 and k!=chosen))
+	for k in WILD_IDS:
+		if wild_map.has(k):
+			wild_map[k].visible=windbell_hub.visible and (k not in friends)
 	if paused:
 		leisure.cancel()
 		marker.hide()
@@ -622,6 +728,30 @@ func update_view(dt):
 	camera.look_at(focus)
 	update_occlusion(dt)
 
+func _place_overhead_tag(tag:Control, world_pos:Vector3, w:float, placed:Array)->bool:
+	if not camera.is_position_in_frustum(world_pos) or not unobstructed(world_pos):
+		tag.visible=false
+		return false
+	tag.visible=true
+	var q=camera.unproject_position(world_pos)
+	var p2=Vector2(clampf(q.x-w*0.5,12.0,1268.0-w),clampf(q.y-42.0,104.0,602.0))
+	# Leave the left HUD / quest card and right minimap fully tappable.
+	if p2.y<254.0 and p2.x>1082.0-w: p2.x=1082.0-w
+	if p2.y<(266.0 if ui.touch_ui_active else 184.0) and p2.x<324.0: p2.x=324.0
+	for _attempt in 4:
+		var overlaps=false
+		for prev in placed:
+			if absf(prev.x-p2.x)<maxf(118.0,w+4.0) and absf(prev.y-p2.y)<38.0:
+				overlaps=true
+				break
+		if not overlaps: break
+		p2.y+=40.0 if q.y<375.0 else -40.0
+	p2.y=clampf(p2.y,104.0,602.0)
+	placed.append(p2)
+	tag.position=p2
+	return true
+
+
 func update_tags():
 	var near_wb=hero.position.distance_to(WINDBELL_ORIGIN)<42.0
 	var placed=[]
@@ -631,27 +761,54 @@ func update_tags():
 		var pos=camera.unproject_position(sign_pos)
 		ui.sign.position=Vector2(clampf(pos.x-57,15,1150),clampf(pos.y-32,118,554))
 		placed.append(ui.sign.position)
-	for i in range(1,4):
-		var tag=ui.tags[i-1]
-		var p=wild[i].position+Vector3.UP*(2.02 if i==1 else 1.66)
-		if not near_wb or not wild[i].visible or not camera.is_position_in_frustum(p) or not unobstructed(p) or hero.position.distance_to(p)>22.:
+	for k in WILD_IDS:
+		var wn:Node3D=wild_map.get(k)
+		var tag:Button=ui.pet_tags.get(k)
+		if not wn or not tag: continue
+		var h_off:=2.55 if k==10 else (2.15 if k==8 else (2.02 if k==1 else 1.72))
+		var p=wn.position+Vector3.UP*h_off
+		if not near_wb or not wn.visible or hero.position.distance_to(p)>22.0:
 			tag.visible=false
 			continue
-		tag.visible=true
-		var q=camera.unproject_position(p)
-		var p2=Vector2(clampf(q.x-57,12,1154),clampf(q.y-44,112,603))
-		# Leave the guide controls and the minimap fully tappable.
-		if p2.y<250 and p2.x>972: p2.x=972
-		if p2.y<(260 if ui.touch_ui_active else 180) and p2.x<320: p2.x=320
-		for attempt in 4:
-			var overlaps=false
-			for prev in placed:
-				if absf(prev.x-p2.x)<119 and absf(prev.y-p2.y)<40: overlaps=true
-			if not overlaps: break
-			p2.y+=42 if q.y<375 else -42
-		placed.append(p2)
-		tag.position=p2
-		tag.modulate=Color("fff4ad") if target_id==i else Color.WHITE
+		if _place_overhead_tag(tag,p,tag.size.x,placed):
+			tag.modulate=Color("fff4ad") if target_id==k else Color.WHITE
+
+	# Floating overhead signs for NPCs (小莹/小敏/小翔/小奇), visitor pets, doors, market & leisure!
+	var candidates:Array=[]
+	for id in ui.town_signs.keys():
+		var sbtn:Button=ui.town_signs[id]
+		if not near_wb or leisure.active:
+			sbtn.visible=false
+			continue
+		if id<4 and not life.guests[id].visible:
+			sbtn.visible=false
+			continue
+		var wp:Vector3=life.target_pos(id)
+		var y_off:=2.12 if (id>=4 and id<=7) else (2.40 if id in [9,10,11] else (1.85 if id==12 else 1.48))
+		var anchor:=wp+Vector3.UP*y_off
+		var dist:=hero.position.distance_to(wp)
+		var max_r:=18.0 if (id>=4 and id<=7) else 15.0
+		if dist>max_r:
+			sbtn.visible=false
+			continue
+		candidates.append([dist,id,sbtn,anchor])
+	candidates.sort_custom(func(a,b): return a[0]<b[0])
+	for item in candidates:
+		var id:int=item[1]
+		var sbtn:Button=item[2]
+		var anchor:Vector3=item[3]
+		var is_near:bool=(life.nearby==id)
+		var base_txt:String=life.caption(id)
+		sbtn.text=("%s · E"%base_txt) if (is_near and not ui.touch_ui_active) else base_txt
+		var w:float=clampf(float(sbtn.text.length())*15.0+26.0,96.0,164.0)
+		sbtn.size.x=w
+		if _place_overhead_tag(sbtn,anchor,w,placed):
+			if is_near:
+				sbtn.modulate=Color("ffdf85")
+			elif life.approach_id==id:
+				sbtn.modulate=Color("b6fff2")
+			else:
+				sbtn.modulate=Color.WHITE
 
 
 const SCALE=3.0
@@ -949,11 +1106,11 @@ func navigate(dest:Vector3,silent=false):
 
 
 func approach(k):
-	if mode!="island" or not wild[k].visible: return
+	if mode!="island" or not wild_map.has(k) or not wild_map[k].visible: return
 	notice=0
 	clear_intent()
 	target_id=k
-	navigate(wild[k].position)
+	navigate(wild_map[k].position)
 
 
 func _raycast_world(screen_pos:Vector2):
@@ -1002,13 +1159,14 @@ func click_at(pos,is_hold=false):
 			if found.size()==3 and not lit: track(3)
 			else: open_quest()
 			return
-		for k in range(1,4):
-			if not wild[k].visible: continue
-			var wp=wild[k].position+Vector3.UP*0.7
+		for k in WILD_IDS:
+			var wn:Node3D=wild_map.get(k)
+			if not wn or not wn.visible: continue
+			var wp=wn.position+Vector3.UP*(1.15 if k==10 else (0.95 if k==8 else 0.7))
 			if not unobstructed(wp): continue
 			var v=camera.unproject_position(wp)
-			var reach=v.distance_to(camera.unproject_position(wp+Vector3.UP*0.78))
-			if pos.distance_to(v)<reach+8:
+			var reach=v.distance_to(camera.unproject_position(wp+Vector3.UP*(1.15 if k in [8,10] else 0.78)))
+			if pos.distance_to(v)<reach+10:
 				approach(k)
 				return
 		if not is_hold and town_click(pos): return
@@ -1065,8 +1223,10 @@ func interact_nearest():
 			goal=3
 			collect()
 			return
-		for k in range(1,4):
-			if wild[k].visible and hero.position.distance_to(wild[k].position)<3.6:
+		for k in WILD_IDS:
+			var wn:Node3D=wild_map.get(k)
+			var use_reach:=4.2 if k in [9,13] else 3.6
+			if wn and wn.visible and hero.position.distance_to(wn.position)<use_reach:
 				start_duel(k)
 				return
 		for i in art.residents.size():
@@ -1085,8 +1245,7 @@ func _collect_explore_id(id:String):
 	var pt=explore.collect_point(id,registry)
 	if not pt.is_empty():
 		chime(1047 if pt["kind"]=="chest" else 880)
-		var reward=life.journal.grant(pt["kind"])
-		info("%s   ·   %s   ·   %s"%[pt["title"],reward,pt["reward"]],3.6)
+		info("%s   ·   %s"%[pt["title"],pt["reward"]],3.2)
 		ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
 		save_game()
 
@@ -1174,10 +1333,13 @@ func _check_proximity_pickups():
 
 
 func _input(e):
+	if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventKey and e.pressed):
+		bgm.notify_user_gesture()
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
 		touch_input.left_held=false
 
 func _process(dt):
+	bgm.tick(dt,sound_on,mode,current_region_id,hero.position.distance_to(WINDBELL_ORIGIN))
 	if mode!="island": leisure.cancel()
 	elapsed+=dt
 	if fading: return
@@ -1227,12 +1389,20 @@ func _process(dt):
 			update_tags()
 			ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	for i in range(1,4):
-		if not wild[i].visible or not art.walks[11+i].path.is_empty(): continue
+		if not wild[i].visible or (10+i<art.walks.size() and not art.walks[10+i].path.is_empty()): continue
 		wild[i].get_child(1).position.y=0.616+0.062*sin(elapsed*2.83+i)
 		wild[i].get_child(1).rotation.z=0.064*sin(elapsed*1.78+i)
+	for k in [8,9,10,11,12,13]:
+		var wn:Node3D=wild_map.get(k)
+		if wn and wn.visible:
+			if k in [9,13]:
+				wn.get_child(1).position.y=0.58+0.055*sin(elapsed*2.4+k)
+			elif target_id==k:
+				var look_d=hero.position-wn.position
+				wn.rotation.y=lerp_angle(wn.rotation.y,atan2(look_d.x,look_d.z),minf(1.0,dt*5.0))
 	if mode in ["duel","result"]:
 		battle_stage.update(camera,elapsed,dt)
-		if battle_stage.hitstop_timer<=0.0:
+		if battle_stage.hitstop_timer<=0.0 and not battle_stage.intro_active and battle_stage.settlement_mode=="":
 			if is_instance_valid(fighter):
 				fighter.get_child(1).position.y=0.58+0.065*sin(elapsed*3.2)
 			if is_instance_valid(rival):
@@ -1272,9 +1442,11 @@ func move_hero(dt):
 			info(art.LOCALS[visit_pet][3],3.4)
 			chime(988)
 			clear_intent()
-		if target_id and hero.position.distance_to(wild[target_id].position)<1.65:
-			start_duel(target_id)
-			return
+		if target_id and wild_map.has(target_id):
+			var reach_d:=3.35 if target_id in [9,13] else 1.85
+			if hero.position.distance_to(wild_map[target_id].position)<reach_d:
+				start_duel(target_id)
+				return
 		if target_id and route.is_empty(): target_id=0
 		if goal>=0 and hero.position.distance_to(goal_position(goal))<1.15:
 			collect()
@@ -1321,7 +1493,7 @@ func choose(k):
 	marker.hide()
 	new_buddy()
 	chime(988)
-	info("现在和"+ui.NAMES[k]+"一起探险。")
+	info("现在和"+ui.pet_name(k)+"一起探险。")
 	save_game()
 
 
@@ -1345,9 +1517,15 @@ func _sync_battle_mirrors():
 	charge=battle_engine.energy
 
 
+func preview_duel(k:int):
+	close_book()
+	start_duel(k)
+
+
 func start_duel(k):
 	clear_intent()
 	battle_seq_id+=1
+	var my_seq:int=battle_seq_id
 	opponent=k
 	mode="duel"
 	busy=false
@@ -1357,7 +1535,8 @@ func start_duel(k):
 	marker.hide()
 	hero.hide()
 	buddy.hide()
-	for i in range(1,4): wild[i].hide()
+	for wid in WILD_IDS:
+		if wild_map.has(wid): wild_map[wid].hide()
 	art.npc.hide()
 	touch_input.reset()
 	if ui.joystick: ui.joystick.reset()
@@ -1376,9 +1555,41 @@ func start_duel(k):
 	env.fog_depth_begin=240.0
 	set_outside_paused(true)
 	battle_stage.update(camera,elapsed,0.5)
+	bgm.notify_user_gesture()
+	bgm.reset_battle_track()
 	ui.duel()
 	ui.duel_update("观察对手下回合意图与属性克制，善用护盾与星能技能！")
-	chime(494)
+	if DisplayServer.get_name()=="headless":
+		chime(494)
+		return
+	busy=true
+	ui.set_controls_locked(true)
+	_play_duel_intro(my_seq)
+
+
+func _play_duel_intro(my_seq:int):
+	var p_data:Dictionary=BattleEngineCls.Data.get_pet(chosen)
+	var ti:Dictionary=BattleEngineCls.Data.get_type_info(p_data["type"])
+	if is_instance_valid(battle_stage.fighter):
+		battle_stage.fighter.visible=false
+	# Wait 2 rendered frames + brief settle so stage/shader upload hitch never swallows the throw!
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if battle_seq_id!=my_seq or mode!="duel": return
+	ui.show_move_banner("去吧，%s！准备战斗！"%p_data["name"],ti["color"],1.65)
+	ui.report.text="主角抛出随行背包，召唤 %s 出战..."%p_data["name"]
+	battle_stage.play_intro_summon(art,chosen)
+	await get_tree().create_timer(0.32).timeout
+	if battle_seq_id!=my_seq or mode!="duel": return
+	sfx_battle_cue("throw")
+	await get_tree().create_timer(0.74).timeout
+	if battle_seq_id!=my_seq or mode!="duel": return
+	sfx_battle_cue("summon")
+	await get_tree().create_timer(1.06).timeout
+	if battle_seq_id!=my_seq or mode!="duel": return
+	busy=false
+	ui.set_controls_locked(false)
+	ui.report.text="%s 跃入战场！选择技能开始对决吧！"%p_data["name"]
 
 
 func act(index):
@@ -1529,16 +1740,44 @@ func _spawn_beat_popups(evs:Array):
 
 
 func finish_turn():
-	busy=false
 	if battle_engine.finished:
-		mode="result"
 		var won=battle_engine.won
 		var fresh=opponent not in friends
 		if won and fresh:
 			friends.append(opponent)
 			save_game()
-		ui.result(won,won and fresh and friends.size()==4,fresh)
-		chime(1175 if won else 262)
+		var full:bool=(won and fresh and opponent in [1,2,3] and friends.has(1) and friends.has(2) and friends.has(3))
+		mode="result"
+		if DisplayServer.get_name()=="headless":
+			busy=false
+			ui.result(won,full,fresh)
+			chime(1175 if won else 262)
+			return
+		busy=true
+		ui.set_controls_locked(true)
+		battle_seq_id+=1
+		_play_settlement_sequence(won,full,fresh,battle_seq_id)
+		return
+	busy=false
+
+
+func _play_settlement_sequence(won:bool, full:bool, fresh:bool, my_seq:int):
+	if won:
+		battle_stage.play_victory_pose(art)
+		sfx_battle_cue("victory")
+		ui.show_move_banner("★ 战斗胜利！%s 欢呼雀跃！"%ui.pet_name(chosen),"ffd859",1.10)
+		ui.report.text="胜利！%s 已经准备好加入队伍啦！"%ui.pet_name(opponent)
+		await get_tree().create_timer(1.02).timeout
+		if battle_seq_id!=my_seq or mode!="result": return
+	else:
+		battle_stage.play_defeat_pose(art)
+		sfx_battle_cue("defeat")
+		ui.show_move_banner("惜败撤退……整备后再来挑战！","ff9b85",1.05)
+		ui.report.text="这一回合略逊一筹，先返回调整队伍吧..."
+		await get_tree().create_timer(0.95).timeout
+		if battle_seq_id!=my_seq or mode!="result": return
+	busy=false
+	ui.result(won,full,fresh)
 
 
 func retry():

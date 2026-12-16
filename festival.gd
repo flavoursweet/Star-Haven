@@ -19,6 +19,7 @@ var water_root
 var pennants=[]
 var faces=[]
 var pet_scenes={}
+var npc_scenes={}
 var pet_rigs=[]
 var pet_toon_mat:ShaderMaterial
 var npc
@@ -455,7 +456,7 @@ func pet(parent,kind):
 			if node is MeshInstance3D:
 				node.material_override=mat
 			var nm:String=node.name
-			if nm in ["Torso","Head","EarL","EarR","WingL","WingR","FinL","FinR","ArmL","ArmR","FootL","FootR","Tail","SproutTop","Bubbles","EyeL","EyeR"]:
+			if nm in ["Torso","Head","EarL","EarR","WingL","WingR","FinL","FinR","ArmL","ArmR","FootL","FootR","Tail","SproutTop","Bubbles","Trunk","EyeL","EyeR"]:
 				rig[nm]=[node,node.position,node.rotation,node.scale]
 				if nm in ["EyeL","EyeR"]:
 					eyes.append([node,node.scale])
@@ -504,6 +505,47 @@ func pet(parent,kind):
 					orb(b,Vector3(s*(0.488+0.049*i),-0.072+i*0.056,-0.089*i),Vector3(0.095,0.116,0.334),"cf5527" if i%2 else "ff8127").rotation.z=-s*0.88
 				orb(b,Vector3(s*0.402,0.29,0.156),Vector3(0.079,0.243,0.103),"ef7128").rotation.z=-s*0.644
 			star(b,Vector3(0,0.309,0.449),0.111,"fff6ae")
+	return obj
+
+func npc_char(parent,kind:int):
+	var n_path="res://assets/models/npcs/npc_%d.glb"%kind
+	if not ResourceLoader.exists(n_path):
+		return super.explorer(parent)
+	if not npc_scenes.has(kind):
+		npc_scenes[kind]=load(n_path)
+	var obj=joint(parent)
+	shadow(obj,0.51)
+	var b=joint(obj)
+	var model=npc_scenes[kind].instantiate()
+	model.name="NpcModel"
+	b.add_child(model)
+	var mat=get_pet_mat()
+	var leg_l:Node3D=null
+	var leg_r:Node3D=null
+	var arm_l:Node3D=null
+	var arm_r:Node3D=null
+	var eyes=[]
+	for node in model.find_children("*","Node3D",true,false):
+		if node is MeshInstance3D:
+			node.material_override=mat
+		var nm:String=node.name
+		if nm=="LegL": leg_l=node
+		elif nm=="LegR": leg_r=node
+		elif nm=="ArmL": arm_l=node
+		elif nm=="ArmR": arm_r=node
+		elif nm in ["EyeL","EyeR"]:
+			eyes.append([node,node.scale])
+	# Keep child 0 = LegL and child 1 = LegR so town.gd promenade() swings legs smoothly!
+	if leg_l:
+		leg_l.reparent(b,true)
+		b.move_child(leg_l,0)
+	if leg_r:
+		leg_r.reparent(b,true)
+		b.move_child(leg_r,1 if leg_l else 0)
+	if not eyes.is_empty():
+		faces.append([weakref(obj),eyes])
+	obj.set_meta("glb_npc",kind)
+	obj.set_meta("npc_arms",[arm_l,arm_r])
 	return obj
 
 func animate_pets(time:float):
@@ -570,6 +612,77 @@ func animate_pets(time:float):
 				if rig.has("Head"):
 					var h=rig["Head"]
 					h[0].rotation.z=h[2].z+sin(ph*2.3)*0.06
+			8:
+				if rig.has("Trunk"):
+					var tr=rig["Trunk"]
+					tr[0].rotation.x=tr[2].x+sin(ph*2.8)*0.20
+				for side in [["EarL",-1.0],["EarR",1.0]]:
+					if rig.has(side[0]):
+						var e=rig[side[0]]
+						e[0].rotation.y=e[2].y+side[1]*sin(ph*2.2)*0.16
+				if rig.has("SproutTop"):
+					var sp=rig["SproutTop"]
+					sp[0].rotation.z=sp[2].z+sin(ph*3.1)*0.12
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*3.4)*0.18
+			9:
+				if rig.has("Torso"):
+					var bo=rig["Torso"]
+					bo[0].position.y=bo[1].y+sin(ph*2.9)*0.05
+					bo[0].rotation.z=bo[2].z+sin(ph*2.9)*0.07
+				for side in [["FinL",-1.0],["FinR",1.0]]:
+					if rig.has(side[0]):
+						var fn=rig[side[0]]
+						fn[0].rotation.z=fn[2].z+side[1]*sin(ph*4.2)*0.28
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*5.0)*0.34
+				if rig.has("Bubbles"):
+					var bu=rig["Bubbles"]
+					bu[0].rotation.y=ph*1.05
+			10:
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.x=h[2].x+sin(ph*2.0)*0.08
+					h[0].rotation.z=h[2].z+sin(ph*1.5)*0.05
+				if rig.has("SproutTop"):
+					var sp=rig["SproutTop"]
+					sp[0].rotation.z=sp[2].z+sin(ph*2.9)*0.14
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*3.6)*0.20
+			11:
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.x=h[2].x+sin(ph*2.1)*0.08
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*4.4)*0.18
+			12:
+				for side in [["EarL",-1.0],["EarR",1.0]]:
+					if rig.has(side[0]):
+						var e=rig[side[0]]
+						e[0].rotation.z=e[2].z+side[1]*(0.05+sin(ph*3.2)*0.09)
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].rotation.z=h[2].z+sin(ph*2.2)*0.07
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.y=t[2].y+sin(ph*3.8)*0.24
+			13:
+				if rig.has("Head"):
+					var h=rig["Head"]
+					h[0].position.y=h[1].y+sin(ph*2.8)*0.06
+					var k_b:=1.0+0.06*sin(ph*2.8)
+					h[0].scale=Vector3(h[3].x*(1.0/sqrt(k_b)),h[3].y*k_b,h[3].z*(1.0/sqrt(k_b)))
+				for side in [["FinL",-1.0],["FinR",1.0]]:
+					if rig.has(side[0]):
+						var fn=rig[side[0]]
+						fn[0].rotation.x=fn[2].x+sin(ph*3.4+side[1]*0.5)*0.16
+				if rig.has("Tail"):
+					var t=rig["Tail"]
+					t[0].rotation.x=t[2].x+sin(ph*3.4)*0.14
 
 func crown(pet_node):
 	var peak=joint(pet_node.get_child(1),Y*1.051)

@@ -16,6 +16,7 @@ const SKILLS=["萌芽","花舞","浪涌","焰羽"]
 const TRAITS=["萌芽  ·  回复 3 点","花舞  ·  回复 4 点","浪涌  ·  伤害 +1","焰羽  ·  伤害 +2"]
 var base: Control
 var tags=[]
+var pet_tags:Dictionary={}
 var progress: Label
 var toast: Label
 var mute: Button
@@ -55,6 +56,9 @@ var map_btn:Button
 var region_title:Label
 var region_sub:Label
 var explore_lbl:Label
+var gold_lbl:Label
+var star_coin_lbl:Label
+var town_signs:Dictionary={}
 var minimap:Control
 var joystick:Control
 var hint_lbl:Label
@@ -117,7 +121,19 @@ func button(parent,msg,x,y,w,h,action,tone=GOLD,fg=INK,pt=18):
 	b.pressed.connect(action)
 	return b
 
+func pet_name(k:int)->String:
+	var pd:Dictionary=BattleDataRef.get_pet(k)
+	if pd.has("name"): return str(pd["name"])
+	if k>=0 and k<NAMES.size(): return NAMES[k]
+	return "星灵"
+
 func badge(parent,x,y,d,k):
+	if k>=4:
+		var pd:Dictionary=BattleDataRef.get_pet(k)
+		var ring_col:String=str(pd.get("color","8ed4f7"))
+		var holder=panel(parent,x,y,d,d,ring_col,roundi(d*0.5),"ffffffcc",2)
+		portrait(holder,k,roundi(d*0.07),roundi(d*0.07),roundi(d*0.86))
+		return holder
 	var n=rect(Control.new(),parent,x,y,d,d)
 	n.draw.connect(func():
 		var c=Vector2(d,d)*0.5
@@ -169,16 +185,32 @@ func build(g):
 		bold=sfb
 	base=rect(Control.new(),self,0,0,1280,720)
 	world=rect(Control.new(),base,0,0,1280,720)
-	for i in range(1,4):
-		var tag=button(world,"    "+NAMES[i],0,0,114,36,game.approach.bind(i),"19394cee",WHITE,16)
+	for i in [1,2,3,8,9,10,11,12,13]:
+		var nm:String=pet_name(i)
+		var w:float=clampf(float(nm.length())*16.0+54.0,114.0,150.0)
+		var tag=button(world,"     "+nm,0,0,w,36,game.approach.bind(i),"19394cee",WHITE,15)
 		portrait(tag,i,6,2,30)
-		tags.append(tag)
+		pet_tags[i]=tag
+		if i in [1,2,3]:
+			tags.append(tag)
 	var loc=panel(world,26,23,286,98,"122f41e9",24,"ffffff6a",2,6)
 	badge(loc,11,18,56,-1)
 	region_title=label(loc,"风铃小镇",78,6,128,36,23,WHITE,true,0)
 	region_sub=label(loc,"Lv.1–8",192,10,82,28,14,"9ae1d3",false,2)
 	progress=label(loc,"",79,40,196,26,15,"ffdf89",true,0)
 	explore_lbl=label(loc,"探索点  0 / 18",79,66,196,24,14,"9ff5dc",true,0)
+
+	# Dual currency pills in the top row alongside World Map (defaults 0 / 0)
+	var gold_box=panel(world,328,25,192,49,"122f41eb",22,"ffce5899",2,5)
+	_currency_icon(gold_box,true,11,10,28)
+	label(gold_box,"金币",44,0,46,49,15,"ffe494",true,0)
+	gold_lbl=label(gold_box,"0",90,0,88,49,20,WHITE,true,2)
+
+	var star_box=panel(world,532,25,192,49,"122f41eb",22,"7ce8ff99",2,5)
+	_currency_icon(star_box,false,11,10,28)
+	label(star_box,"星币",44,0,46,49,15,"9ef3ff",true,0)
+	star_coin_lbl=label(star_box,"0",90,0,88,49,20,WHITE,true,2)
+
 	button(world,"星灵图鉴",1115,25,136,49,game.book,GOLD,INK,19)
 	mute=button(world,"音效  开",996,25,106,49,game.sound_switch,"12324ce8",WHITE,16)
 	quality_btn=button(world,"画质  中",868,25,116,49,game.cycle_quality,"12324ce8",WHITE,16)
@@ -226,6 +258,37 @@ func set_touch_mode(enabled:bool):
 func refresh_quality(tier_label:String, fps_val:int=-1):
 	if quality_btn:
 		quality_btn.text=("画质 %s·%d"%[tier_label,fps_val]) if fps_val>=0 else ("画质  "+tier_label)
+
+func _currency_icon(parent:Control, is_gold:bool, x:float, y:float, d:float):
+	var c=rect(Control.new(),parent,x,y,d,d)
+	c.draw.connect(func():
+		var mid:=Vector2(d*0.5,d*0.5)
+		var r:=d*0.44
+		if is_gold:
+			c.draw_circle(mid,r,Color("ffca45"))
+			c.draw_circle(mid,r*0.74,Color("ffe788"))
+			c.draw_colored_polygon(PackedVector2Array([
+				mid+Vector2(0,-r*0.42),mid+Vector2(r*0.30,0),mid+Vector2(0,r*0.42),mid+Vector2(-r*0.30,0)
+			]),Color("c97b18"))
+		else:
+			c.draw_circle(mid,r,Color("5ad6f5"))
+			c.draw_circle(mid,r*0.76,Color("bdf7ff"))
+			c.draw_colored_polygon(PackedVector2Array([
+				mid+Vector2(0,-r*0.58),mid+Vector2(r*0.20,-r*0.18),mid+Vector2(r*0.58,0),mid+Vector2(r*0.20,r*0.18),
+				mid+Vector2(0,r*0.58),mid+Vector2(-r*0.20,r*0.18),mid+Vector2(-r*0.58,0),mid+Vector2(-r*0.20,-r*0.18)
+			]),Color("ffe570"))
+	)
+	return c
+
+func refresh_currency(gold_val:int, star_val:int):
+	if gold_lbl: gold_lbl.text=str(gold_val)
+	if star_coin_lbl: star_coin_lbl.text=str(star_val)
+
+func create_town_sign(id:int, title_txt:String, on_click:Callable):
+	var btn=button(world,title_txt,0,0,126,34,on_click,"133651e8",WHITE,15)
+	btn.hide()
+	town_signs[id]=btn
+	return btn
 
 func refresh_explore(done_cnt:int, total_cnt:int):
 	if explore_lbl:
@@ -300,16 +363,21 @@ func world_map_modal():
 	update_detail.call(WorldLayoutData.get_region(game.current_region_id))
 
 func refresh():
-	progress.text="结识星灵   %d / 3" % (game.friends.size()-1) if game.friends.size()<4 else "初始星灵   3 / 3"
+	var caught:=0
+	for pid in [1,2,3,8,9,10,11,12,13]:
+		if game.friends.has(pid): caught+=1
+	progress.text="结识星灵   %d / 9" % caught if caught<9 else "全镇星灵   9 / 9"
 	mute.text="音效  开" if game.sound_on else "音效  关"
-	for i in 3:
-		tags[i].text="    "+NAMES[i+1]
-		tags[i].visible=not game.friends.has(i+1)
+	for pid in [1,2,3,8,9,10,11,12,13]:
+		if pet_tags.has(pid):
+			pet_tags[pid].text="     "+pet_name(pid)
+			pet_tags[pid].visible=not game.friends.has(pid) and game.windbell_hub.visible
 
 func modal(w,h):
 	for child in overlay.get_children():
 		child.queue_free()
 	overlay.show()
+	overlay.move_to_front()
 	var fog=panel(overlay,0,0,1280,720,"0b263a99",0)
 	fog.mouse_filter=Control.MOUSE_FILTER_STOP
 	return panel(overlay,(1280-w)/2,(720-h)/2,w,h,"fff9e9",30,"ffffff",3,10)
@@ -321,34 +389,79 @@ func portrait(parent,k,x,y,d):
 	icon.texture=load("res://assets/portraits/spirit_%d.png"%k)
 	return icon
 
-func collection():
-	var p=modal(896,456)
-	label(p,"出战星灵",38,20,260,42,28,INK,true,0)
-	button(p,"探索伙伴",561,26,145,46,game.life.pages.bag.bind(2),MINT,WHITE)
-	label(p,"已结识  %d / 4    ·    草克水 · 水克火 · 火克草 · 花系灵巧，点击换上场"%game.friends.size(),40,64,650,26,15,"537180",false,0)
-	button(p,"返回探索",724,26,136,46,game.close_book,NAVY,WHITE)
-	for i in 4:
-		var active=game.chosen==i
-		var owned=game.friends.has(i)
-		var pd=BattleDataRef.get_pet(i)
-		var ti=BattleDataRef.get_type_info(pd["type"])
-		var card=panel(p,28+i*212,108,202,320,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
-		portrait(card,i,47,6,108)
-		var tp=panel(card,146,12,44,24,ti["color"],10)
-		label(tp,ti["label"],0,0,44,24,13,INK,true)
-		label(card,pd["name"],0,114,202,34,22,INK,true)
-		label(card,"血%d 攻%d 防%d 速%d"%[pd["hp"],pd["atk"],pd["def"],pd["spd"]],0,148,202,24,13,"526d78",true)
-		label(card,"特性 · "+pd["passive_name"],0,174,202,24,14,"116b63",true)
-		var pdesc=Label.new()
-		rect(pdesc,card,12,198,178,54)
-		pdesc.text=pd["passive_desc"]
-		pdesc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		pdesc.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		pdesc.add_theme_font_override("font",font)
-		pdesc.add_theme_font_size_override("font_size",12)
-		pdesc.add_theme_color_override("font_color",Color("466870"))
-		var act=button(card,("召回身边" if game.life.journal.companion>=0 else "出战中") if active else ("一起出发" if owned else "尚未结识"),21,260,160,44,game.choose.bind(i),MINT,WHITE,16)
-		act.disabled=(active and game.life.journal.companion<0) or not owned
+func collection(tab_idx:int=0):
+	var p=modal(936,536)
+	label(p,"星灵图鉴",34,16,170,42,28,INK,true,0)
+	button(p,"风铃初始 (4)",206,20,156,42,collection.bind(0),MINT if tab_idx==0 else "eadfca",WHITE if tab_idx==0 else INK,16)
+	button(p,"群岛新星灵 (6)",372,20,174,42,collection.bind(1),GOLD if tab_idx==1 else "eadfca",INK,16)
+	button(p,"探索伙伴",598,20,142,42,game.life.pages.bag.bind(2),MINT,WHITE,16)
+	button(p,"返回探索",754,20,148,42,game.close_book,NAVY,WHITE,16)
+	var starter_owned:=0
+	for sid in [0,1,2,3]:
+		if game.friends.has(sid): starter_owned+=1
+	var extra_owned:=0
+	for eid in [8,9,10,11,12,13]:
+		if game.friends.has(eid): extra_owned+=1
+	if tab_idx==0:
+		label(p,"初始伙伴  %d / 4   ·   已累计结识 %d 只星灵   ·   草克水 · 水克火 · 火克草 · 花系灵巧"%[starter_owned,game.friends.size()],36,68,860,26,15,"537180",false,0)
+		for i in 4:
+			var active=game.chosen==i
+			var owned=game.friends.has(i)
+			var pd=BattleDataRef.get_pet(i)
+			var ti=BattleDataRef.get_type_info(pd["type"])
+			var card=panel(p,34+i*220,112,208,382,"e0f5df" if active else "f1ebd8",22,"66bca3" if active else "ede2c8",2)
+			portrait(card,i,50,12,108)
+			var tp=panel(card,150,14,44,24,ti["color"],10)
+			label(tp,ti["label"],0,0,44,24,13,INK,true)
+			label(card,pd["name"],0,126,208,34,22,INK,true)
+			label(card,"血%d 攻%d 防%d 速%d"%[pd["hp"],pd["atk"],pd["def"],pd["spd"]],0,162,208,24,13,"526d78",true)
+			label(card,"特性 · "+pd["passive_name"],0,192,208,24,14,"116b63",true)
+			var pdesc=Label.new()
+			rect(pdesc,card,14,222,180,76)
+			pdesc.text=pd["passive_desc"]
+			pdesc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			pdesc.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			pdesc.add_theme_font_override("font",font)
+			pdesc.add_theme_font_size_override("font_size",13)
+			pdesc.add_theme_color_override("font_color",Color("466870"))
+			var act=button(card,("召回身边" if game.life.journal.companion>=0 else "出战中") if active else ("一起出发" if owned else "尚未结识"),24,316,160,46,game.choose.bind(i),MINT,WHITE,16)
+			act.disabled=(active and game.life.journal.companion<0) or not owned
+		return
+	label(p,"群岛新星灵  %d / 6   ·   大象·锦鲤·长颈鹿·岩龟·灵狐·水母（技能暂定，点试演切磋可收服同行）"%extra_owned,36,68,868,26,15,"537180",false,0)
+	var extra_ids:Array[int]=[8,9,10,11,12,13]
+	for idx in extra_ids.size():
+		var pid:int=extra_ids[idx]
+		var col:int=idx%3
+		var row:int=idx/3
+		var cx:int=30+col*296
+		var cy:int=108+row*204
+		var active:bool=(game.chosen==pid)
+		var owned:bool=game.friends.has(pid)
+		var pd:Dictionary=BattleDataRef.get_pet(pid)
+		var ti:Dictionary=BattleDataRef.get_type_info(str(pd["type"]))
+		var card=panel(p,cx,cy,282,192,"e0f5df" if active else "f1ebd8",20,"66bca3" if active else "ede2c8",2)
+		portrait(card,pid,10,14,104)
+		var tp=panel(card,14,126,50,24,ti["color"],10)
+		label(tp,str(ti["label"]),0,0,50,24,13,INK,true)
+		label(card,str(pd["name"]),120,10,152,30,20,INK,true,0)
+		label(card,"血%d 攻%d 防%d 速%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"]),int(pd["spd"])],120,42,154,20,12,"526d78",false,0)
+		label(card,"特性·"+str(pd["passive_name"]),120,64,154,20,12,"116b63",true,0)
+		var sk_names:Array[String]=[]
+		for sk in pd["skills"]:
+			sk_names.append(str(sk["name"]))
+		var sk_lbl=Label.new()
+		rect(sk_lbl,card,120,86,152,46)
+		sk_lbl.text="技能："+" / ".join(sk_names)
+		sk_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		sk_lbl.add_theme_font_override("font",font)
+		sk_lbl.add_theme_font_size_override("font_size",11)
+		sk_lbl.add_theme_color_override("font_color",Color("466870"))
+		if owned:
+			var act=button(card,("召回" if game.life.journal.companion>=0 else "出战中") if active else "一起出发",14,144,124,38,game.choose.bind(pid),MINT,WHITE,14)
+			act.disabled=(active and game.life.journal.companion<0)
+			button(card,"再次切磋",146,144,122,38,game.preview_duel.bind(pid),GOLD,INK,14)
+		else:
+			button(card,"试演切磋",120,144,148,38,game.preview_duel.bind(pid),GOLD,INK,15)
 
 func duel():
 	world.hide()
@@ -518,12 +631,13 @@ func duel_update(msg, animate_bars:bool=false):
 		skill_btns[idx].disabled=not eng.can_cast(idx)
 
 func result(victory,full,fresh):
+	if is_instance_valid(banner_panel):
+		banner_panel.hide()
 	var p=modal(538,350)
 	badge(p,219,16,100,game.opponent)
-	label(p,("全岛伙伴集齐！" if full else ("结识了"+NAMES[game.opponent]+"！" if fresh else "切磋获胜！")) if victory else "这次差了一点",0,118,538,52,29,INK,true)
-	var line="到图鉴里查看伙伴属性与被动，换上克制伙伴迎接更高挑战吧。"
-	if not fresh: line="和伙伴的切磋结束了，回到星灵群岛继续探险吧。"
-	if full: line="三位伙伴全部结识！现在可以自由切换不同属性伙伴切磋。"
+	label(p,("全岛伙伴集齐！" if full else ("结识了"+pet_name(game.opponent)+"！" if fresh else "切磋获胜！")) if victory else "这次差了一点",0,118,538,52,29,INK,true)
+	var line="它已成为你的专属伙伴，快去星灵图鉴看看吧！"
+	if full: line="三位野外伙伴全部结识！现在可以在图鉴自由切换出战伙伴。"
 	if not victory: line="留意对手重击预警及时开盾，或在图鉴切换克制属性的伙伴再战！"
 	label(p,line,20,176,498,60,16,"426775")
 	button(p,"返回探索",64,256,192,56,game.return_home,"d8e8e3",INK)
@@ -586,19 +700,23 @@ func popup_number(side,word,tone,delay,y_off=0.0,big=false):
 
 
 func town_guide():
-	var page=modal(750,565)
-	label(page,"风铃小镇   /   漫游指南",35,24,370,45,26,INK,true,0)
-	button(page,"小镇手记",467,24,139,42,game.notes,GOLD,INK,16)
-	label(page,"点地名自动步行。到研究所、诊所或钟楼门前，点右下角按钮进入。",36,72,680,34,16,MINT,false,0)
-	button(page,"关闭",619,24,96,42,game.close_book,NAVY,WHITE,16)
+	var page=modal(750,612)
+	label(page,"风铃小镇   /   漫游指南",35,20,370,45,26,INK,true,0)
+	button(page,"小镇手记",467,20,139,42,game.notes,GOLD,INK,16)
+	label(page,"点地名自动步行。到研究所、诊所或钟楼门前，点右下角按钮进入。",36,68,680,34,16,MINT,false,0)
+	button(page,"关闭",619,20,96,42,game.close_book,NAVY,WHITE,16)
 	for i in game.art.STOPS.size():
 		var x=36+i%2*348
-		var y=125+floori(i/2.)*70
-		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,55,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
-	label(page,"想切磋？去找带名字的星灵。",36,488,273,38,16,INK,true,0)
-	for k in range(1,4):
-		var btn=button(page,NAMES[k],308+(k-1)*139,485,128,44,game.find_pet.bind(k),GOLD,INK,16)
-		btn.disabled=not game.wild[k].visible
+		var y=114+floori(i/2.)*64
+		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,52,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
+	label(page,"想切磋？点击任意城镇星灵自动寻路：",36,442,420,34,16,INK,true,0)
+	var town_pets:Array[int]=[1,2,3,8,9,10,11,12,13]
+	for idx in town_pets.size():
+		var k:int=town_pets[idx]
+		var col:int=idx%5
+		var row:int=idx/5
+		var btn=button(page,pet_name(k),36+col*137,482+row*54,128,44,game.find_pet.bind(k),GOLD,INK,15)
+		btn.disabled=not (game.wild_map.has(k) and game.wild_map[k].visible)
 
 func town_notes():
 	var page=modal(824,558)

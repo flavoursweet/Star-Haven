@@ -256,15 +256,16 @@ func park(parent,_open_world=false):
 		pal.scale=Vector3.ONE*.66
 		pal.position=Vector3(entry[1],0,entry[2])
 		residents.append(pal)
-	var costume=0
-	for entry in [[-6.53,1.57,1.47],[5.52,7.37,-1.2],[3.25,-8.6,-.7],[-9.34,16,2.3],[13,2,-1.]]:
-		var villager=explorer(creatures)
+	var npc_pts=[[-6.53,1.57,1.47],[5.52,7.37,-1.2],[3.25,-8.6,-.7],[-9.34,16,2.3]]
+	var npc_kinds=[0,2,3,1]
+	for idx in npc_pts.size():
+		var entry=npc_pts[idx]
+		var nk:int=npc_kinds[idx]
+		var villager=npc_char(creatures,nk)
 		villagers.append(villager)
-		outfit(villager,costume)
-		costume+=1
 		villager.position=Vector3(entry[0],0,entry[1])
 		villager.rotation.y=entry[2]
-		villager.scale=Vector3.ONE*.81
+		villager.scale=Vector3.ONE*0.87
 	setup_bells(parent)
 	for bell in bells:
 		_merge_costume(bell.get_child(0),"festival_bell",0)
@@ -575,13 +576,13 @@ func walks_setup(game):
 		Vector2(-8.,11.5),Vector2(4.65,1.86),Vector2(2.63,7.32),
 		Vector2(-10.12,1.93),Vector2(-17.,15.5),Vector2(13.6,9.8),
 		Vector2(-9.2,-18.),
-		Vector2(-9.4,2.35),Vector2(5.,9.44),Vector2(5.3,-2.52),Vector2(-3.,16.12),Vector2(17.,2.14),
+		Vector2(-9.4,2.35),Vector2(5.,9.44),Vector2(5.3,-2.52),Vector2(-3.,16.12),
 		Vector2(1.8,4.12),Vector2(-20.,15.4),Vector2(15.,7.7)]
 	var actors=residents+villagers+game.wild.slice(1)
 	for i in actors.size():
 		var obj=actors[i]
-		var key=("villager%d"%i) if i>=7 and i<12 else ("pet%d"%(LOCALS[i][0] if i<7 else i-11))
-		if i>=7 and i<12: batch_costume(obj,key,true)
+		var key=("villager%d"%i) if i>=7 and i<11 else ("pet%d"%(LOCALS[i][0] if i<7 else i-10))
+		if i>=7 and i<11: batch_costume(obj,key,true)
 		else: register_pet_lod(obj)
 		var p=obj.global_position-game.WINDBELL_ORIGIN
 		var c=game.nearest_cell(p)
@@ -598,8 +599,8 @@ func promenade(game,dt):
 		var actor=w.node
 		if not actor.visible: continue
 		var local=actor.global_position-game.WINDBELL_ORIGIN
-		var human=i>=7 and i<12
-		var selected=(human and game.life.approach_id==i-3) or (i<7 and game.visit_pet==i) or (i>=12 and game.target_id==i-11)
+		var human=i>=7 and i<11
+		var selected=(human and game.life.approach_id==i-3) or (i<7 and game.visit_pet==i) or (i>=11 and game.target_id==i-10)
 		if selected:
 			var toward=game.hero.position-actor.global_position
 			actor.rotation.y=lerp_angle(actor.rotation.y,atan2(toward.x,toward.z),minf(1.,dt*5.))
@@ -629,6 +630,10 @@ func promenade(game,dt):
 			b.rotation.x=.049
 			b.get_child(0).rotation.x=.41*sin(w.step)
 			b.get_child(1).rotation.x=-.41*sin(w.step)
+			if actor.has_meta("npc_arms"):
+				var arms=actor.get_meta("npc_arms")
+				if arms[0]: arms[0].rotation.x=-.30*sin(w.step)
+				if arms[1]: arms[1].rotation.x=.30*sin(w.step)
 		else:
 			b.position.y=.637+.149*abs(sin(w.step))
 		if goal.distance_to(actor.global_position)<.006:
@@ -639,6 +644,10 @@ func promenade(game,dt):
 					b.position.y=0.
 					b.get_child(0).rotation.x=0.
 					b.get_child(1).rotation.x=0.
+					if actor.has_meta("npc_arms"):
+						var arms=actor.get_meta("npc_arms")
+						if arms[0]: arms[0].rotation.x=0.
+						if arms[1]: arms[1].rotation.x=0.
 
 # Refit the existing clothes, satchel and hat to a three-head silhouette.
 func explorer(parent):
@@ -691,7 +700,7 @@ func distant_shell(node,kind):
 
 # Batch rigid, opaque pieces. Leave eye blinks, legs and glow meshes independent.
 func batch_costume(actor,key,human):
-	if not human: return
+	if not human or actor.has_meta("glb_npc"): return
 	var body=actor.get_child(1)
 	for child in body.get_children():
 		if child is MeshInstance3D and child.material_override and child.material_override.shading_mode==BaseMaterial3D.SHADING_MODE_UNSHADED:

@@ -1,3 +1,28 @@
+# Codex → Antigravity 交接更新 · 风铃小镇简化版
+
+2026-12-16 ｜ 本地工程 D:\洛克王国\Windbell02 ｜ 当前基线 48ab608 简化版 ｜ 上一版 7550532 第三版
+
+请从当前工作区接手。本文下方是早期交接记录，版本、地图和性能数据以本节及实际代码为准。用 git diff --stat 7550532 48ab608 查看本轮 85 个文件的变更。开始修改前先用 git status --short 核对其他协作者的新增文件。
+
+## 本轮已完成
+
+- town.gd、shaders/lanes.gdshader、island.gd 调整街道、绿植和镜头遮挡。装饰住宅由 21 栋减为 8 栋。保留研究所、诊所、钟楼室内和原有任务、访客、背包、战斗及存档。
+- ui.gd 的小镇导览增加追球草坪和花影小园。地点索引 8、9 对应 world/town_life.gd 的互动编号 13、14。world/leisure.gd 负责抛球和观蝶，移动可取消，无消耗。探索点 wb25_07 更新为追球草坪，存档 ID 保持不变。
+- island.gd 中 request_teleport、_crossfade、_activate_region 负责切换区域。world/continent_builder.gd 的 load_region 按区替换地标，周围地形分块加载，风铃小镇缓存隐藏。world/exploration_manager.gd 的 update_area 只实例化附近探索物，远处记录的 node 可能为空。室内与战斗通过 set_outside_paused 隐藏外景。
+- core/quality_manager.gd 为触屏网页默认低画质，按帧率调节 3D 分辨率。ui/minimap_view.gd 缓存静态底图。远处星灵使用轻量 3D 模型，近处保留分体动作。保持 GL Compatibility、点击移动、PC 键盘及触屏摇杆。
+- 重建轻量模型时先用 Blender 运行 tools/town.py 并传入 -- --lite，然后执行 tools/town_lod.py，最后用 Godot --headless --import 导入。原高精度模型仍需保留。
+
+## 验收和后续注意事项
+
+[完整性能对比和七张截图](docs/town4/README.md) · [试玩说明](玩法说明.txt)
+
+- 基础回归 271 项、tools/test_town_life.gd 43 项、tools/test_regions.gd 77 项均通过。桌面 OpenGL 固定低画质入口每帧绘制调用 828 → 272，图元数 557584 → 162082。
+- Web 已导出到 D:\洛克王国\Windbell02_web。电脑浏览器已验证进入小镇、导览、寻路及抛球。局域网预览地址 http://192.168.10.13:8088/ 依赖主机地址和服务状态。iPhone 17 Safari 真机帧率、发热与多点触控仍待验证。请优先复测入口、广场、集市和南门。
+- 交接时 assets/audio/windbell_village_bgm.wav 及导入元数据已在提交中，assets/audio/windbell_battle_bgm.wav 仍未跟踪，请保留。音乐播放接入不属于本轮已验收功能。
+- 本轮未改战斗数值或技能构筑。新增下载仍需先征得用户同意，优先放 D 盘。
+
+---
+
 # 《星灵群岛 · 风铃小镇》Antigravity → Codex 开发交接文档
 
 > **交接日期**：2026-12-16  

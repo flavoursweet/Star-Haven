@@ -23,12 +23,18 @@ func bake():
 	stage.add_child(light)
 	var art=preload("res://town.gd").new()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/portraits"))
-	for i in 8:
+	var portrait_cfg := {
+		0: [-0.14, 1.86], 1: [-0.25, 2.16], 2: [0.0, 1.82], 3: [0.0, 2.00],
+		4: [0.0, 1.87], 5: [0.0, 2.02], 6: [0.15, 1.78], 7: [0.0, 1.69],
+		8: [-0.10, 2.65], 9: [-0.02, 2.10], 10: [-0.62, 2.85], 11: [0.08, 1.95],
+		12: [-0.10, 2.15], 13: [-0.08, 2.15],
+	}
+	for i in [0,1,2,3,4,5,6,7,8,9,10,11,12,13]:
 		var obj=load("res://assets/models/pets/pet_%d.glb"%i).instantiate()
 		stage.add_child(obj)
-		obj.rotation.y=-.16
-		obj.position.y=[-.14,-.25,0.,0.,0.,0.,.15,0.][i]
-		camera.size=[1.86,2.16,1.82,2.,1.87,2.02,1.78,1.69][i]
+		obj.rotation.y=-.16 if i != 9 else 0.42
+		obj.position.y=float(portrait_cfg[i][0])
+		camera.size=float(portrait_cfg[i][1])
 		for part in obj.find_children("*","MeshInstance3D",true,false):
 			part.material_override=art.get_pet_mat()
 		await process_frame

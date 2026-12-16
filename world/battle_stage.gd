@@ -33,6 +33,7 @@ var ring_p: Node3D
 var ring_e: Node3D
 var shield_p: Node3D
 var shield_e: Node3D
+var satchel_node: Node3D
 var pillar_beams: Array[MeshInstance3D] = []
 var night_lights: Array[OmniLight3D] = []
 var floating_motes: Array = []
@@ -44,6 +45,9 @@ var shake_trauma := 0.0
 var entry_progress := 0.0
 var hitstop_timer := 0.0
 var rival_awakened := false
+var intro_active := false
+var intro_cam_lock := false
+var settlement_mode := ""
 
 
 func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool, dusk: float) -> void:
@@ -156,6 +160,9 @@ func open(parent: Node3D, art, chosen_id: int, opponent_id: int, has_crown: bool
 	shake_trauma = 0.0
 	hitstop_timer = 0.0
 	rival_awakened = false
+	intro_active = false
+	intro_cam_lock = false
+	settlement_mode = ""
 	set_dusk(dusk)
 
 
@@ -710,6 +717,249 @@ func play_hit_impact(art, target_side: String, element: String, hp_dmg: int, bro
 		stw.chain().tween_callback(sp_node.queue_free)
 
 
+func _make_throw_satchel(art) -> Node3D:
+	var bag := Node3D.new()
+	bag.name = "SummonBackpack"
+	bag.scale = Vector3.ONE * 1.65
+	# Explorer chestnut backpack body + caramel flap + luminous gold star clasp + glowing cyan aura halo
+	art.orb(bag, Vector3.ZERO, Vector3(0.30, 0.32, 0.22), "914427", 14)
+	art.orb(bag, Vector3(0.0, 0.13, 0.02), Vector3(0.31, 0.17, 0.23), "cf6d34", 14)
+	art.star(bag, Vector3(0.0, 0.03, 0.21), 0.16, "!fff078")
+	art.orb(bag, Vector3.ZERO, Vector3(0.42, 0.42, 0.42), "!ffe58a52", 14)
+	art.ring(bag, Vector3.ZERO, 0.38, 0.034, "!8ff7ff")
+	return bag
+
+
+## Intro Summon Sequence (~2.08s): Close-up hero wind-up -> high glowing backpack arc -> magic pillar burst -> pet leaps out!
+func play_intro_summon(art, chosen_id: int) -> float:
+	if not is_instance_valid(root) or not is_instance_valid(fighter):
+		return 0.0
+	intro_active = true
+	intro_cam_lock = true
+	settlement_mode = ""
+	entry_progress = 1.0
+
+	# Rival hops proudly into position on the right side
+	if is_instance_valid(rival):
+		rival.position = RIVAL_LOCAL + Vector3(1.2, 1.35, 0.0)
+		rival.scale = Vector3.ONE * (PET_SCALE * 0.85)
+		var rtw := rival.create_tween()
+		rtw.set_parallel(true)
+		rtw.tween_property(rival, "position", RIVAL_LOCAL, 0.50).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		rtw.tween_property(rival, "scale", Vector3.ONE * PET_SCALE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# Hide fighter pet inside backpack until the summon burst!
+	fighter.visible = false
+	fighter.position = FIGHTER_LOCAL + Vector3(0.0, 0.25, 0.0)
+	fighter.scale = Vector3.ONE * 0.05
+	fighter.rotation = Vector3(0.0, 1.40, 0.0)
+	if is_instance_valid(ring_p):
+		ring_p.scale = Vector3.ONE * 0.25
+
+	# Zoom gently toward left flank (Hero + Left Summon Circle) and HOLD lock during throw!
+	pulse_camera(Vector3(-3.85, 0.25, 0.65), -4.1, 0.0)
+
+	# Clear hero wind-up: hold glowing satchel high overhead, then launch forward!
+	var hold_pt := HERO_LOCAL + Vector3(-0.08, 1.82, 0.05)
+	var throw_pt := HERO_LOCAL + Vector3(0.65, 1.42, 0.15)
+	var land_pt := FIGHTER_LOCAL + Vector3(0.0, 0.34, 0.0)
+	if is_instance_valid(sideline_hero):
+		var htw := sideline_hero.create_tween()
+		htw.tween_property(sideline_hero, "rotation:z", 0.28, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		htw.tween_property(sideline_hero, "position:y", 0.48, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		htw.parallel().tween_property(sideline_hero, "rotation:z", -0.32, 0.18)
+		htw.tween_property(sideline_hero, "position:y", 0.04, 0.22).set_trans(Tween.TRANS_QUAD)
+		htw.parallel().tween_property(sideline_hero, "rotation:z", 0.0, 0.22)
+
+	# Thrown luminous backpack/satchel: visible in hero hand for 0.34s -> crisp 0.72s parabolic arc!
+	if is_instance_valid(satchel_node):
+		satchel_node.queue_free()
+	satchel_node = _make_throw_satchel(art)
+	satchel_node.position = hold_pt
+	root.add_child(satchel_node)
+
+	var p_data := Data.get_pet(chosen_id)
+	var fx_col: String = Data.get_type_info(p_data["type"])["fx"]
+	var raw_col: String = Data.get_type_info(p_data["type"])["color"]
+
+	var bag_tw := satchel_node.create_tween()
+	# Raise gently during wind-up so player sees the glowing backpack clearly
+	bag_tw.tween_property(satchel_node, "position", throw_pt, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	bag_tw.parallel().tween_property(satchel_node, "rotation:z", 0.65, 0.34)
+	# Graceful high parabolic throw arc across to the summon circle (0.72s)
+	bag_tw.tween_method(func(u: float):
+		if not is_instance_valid(satchel_node):
+			return
+		var xz := throw_pt.lerp(land_pt, u)
+		xz.y += sin(u * PI) * 2.75
+		satchel_node.position = xz
+		satchel_node.rotation = Vector3(u * TAU * 1.6, u * TAU * 1.1, u * TAU * 2.4)
+	, 0.0, 1.0, 0.72).set_trans(Tween.TRANS_LINEAR)
+
+	# Dense bright golden & elemental starlight trail along the whole flight arc
+	for k in 10:
+		var delay := 0.36 + float(k) * 0.068
+		var frac := float(k + 1) / 11.0
+		var tp := throw_pt.lerp(land_pt, frac) + Vector3(0.0, sin(frac * PI) * 2.75, 0.0)
+		var spark: Node3D = art.star(root, tp, 0.22, "!ffe678" if k % 2 == 0 else fx_col)
+		spark.visible = false
+		var stw := spark.create_tween()
+		stw.tween_interval(delay)
+		stw.tween_callback(spark.show)
+		stw.tween_property(spark, "scale", Vector3.ONE * 0.02, 0.38)
+		stw.tween_callback(spark.queue_free)
+
+	# At t=1.06s: Backpack hits magic circle -> tall light pillar + star burst + camera glides out + pet leaps high!
+	bag_tw.tween_callback(func():
+		if is_instance_valid(satchel_node):
+			satchel_node.queue_free()
+			satchel_node = null
+		if not is_instance_valid(root):
+			return
+		intro_cam_lock = false
+		pulse_camera(Vector3(-2.1, 0.30, 0.0), -1.6, 0.28)
+		_spawn_shockwave(FIGHTER_LOCAL + Vector3(0.0, 0.22, 0.0), "ffe46b", 0.35, 3.3, 0.52, false)
+		_spawn_shockwave(FIGHTER_LOCAL + Vector3(0.0, 0.85, 0.0), raw_col, 0.28, 2.7, 0.46, true)
+
+		# Rising translucent summon pillar of light
+		var pillar_m := CylinderMesh.new()
+		pillar_m.top_radius = 0.85
+		pillar_m.bottom_radius = 1.25
+		pillar_m.height = 5.2
+		pillar_m.radial_segments = 14
+		var pillar := MeshInstance3D.new()
+		pillar.mesh = pillar_m
+		pillar.material_override = _make_fx_mat(raw_col, 0.48, 2.0)
+		pillar.position = FIGHTER_LOCAL + Vector3(0.0, 2.6, 0.0)
+		pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(pillar)
+		var ptw := pillar.create_tween()
+		ptw.set_parallel(true)
+		ptw.tween_property(pillar, "scale", Vector3(0.15, 1.35, 0.15), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_property(pillar.material_override, "albedo_color:a", 0.0, 0.45)
+		ptw.chain().tween_callback(pillar.queue_free)
+
+		for j in 18:
+			var a := j * TAU / 18.0
+			var sp: Node3D = art.star(root, FIGHTER_LOCAL + Vector3(0.0, 0.65, 0.0), 0.26, "!ffe67a" if j % 2 == 0 else fx_col)
+			var dst := FIGHTER_LOCAL + Vector3(cos(a) * 2.8, 1.1 + absf(sin(a * 2.0)) * 1.9, sin(a) * 2.8)
+			var tws := sp.create_tween()
+			tws.set_parallel(true)
+			tws.tween_property(sp, "position", dst, 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tws.tween_property(sp, "scale", Vector3.ONE * 0.02, 0.42).set_delay(0.14)
+			tws.chain().tween_callback(sp.queue_free)
+		if is_instance_valid(ring_p):
+			ring_p.create_tween().tween_property(ring_p, "scale", Vector3.ONE, 0.40).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if is_instance_valid(fighter):
+			fighter.visible = true
+			fighter.position = FIGHTER_LOCAL + Vector3(0.0, 0.30, 0.0)
+			fighter.scale = Vector3.ONE * 0.12
+			var ftw := fighter.create_tween()
+			ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y + 2.35, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			ftw.parallel().tween_property(fighter, "scale", Vector3(PET_SCALE * 0.88, PET_SCALE * 1.26, PET_SCALE * 0.88), 0.28)
+			ftw.parallel().tween_property(fighter, "rotation:y", 1.40 + TAU, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			ftw.parallel().tween_property(fighter, "scale", Vector3(PET_SCALE * 1.26, PET_SCALE * 0.76, PET_SCALE * 1.26), 0.24)
+			ftw.tween_property(fighter, "scale", Vector3.ONE * PET_SCALE, 0.30).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+			ftw.parallel().tween_property(fighter, "rotation:y", 1.40, 0.01)
+			ftw.tween_callback(func(): intro_active = false)
+	)
+	return 2.08
+
+
+## Victory Settlement 3D Celebration: Fighter & Hero leap joyfully, Rival droops dizzy, confetti sparkles!
+func play_victory_pose(art) -> void:
+	if not is_instance_valid(root):
+		return
+	settlement_mode = "victory"
+	pulse_camera(Vector3(-2.1, 0.32, 0.0), -2.2, 0.18)
+
+	if is_instance_valid(rival):
+		var rtw := rival.create_tween()
+		rtw.set_parallel(true)
+		rtw.tween_property(rival, "scale", Vector3(PET_SCALE * 0.85, PET_SCALE * 0.62, PET_SCALE * 0.85), 0.42).set_trans(Tween.TRANS_QUAD)
+		rtw.tween_property(rival, "rotation:z", 0.38, 0.42)
+		rtw.tween_property(rival, "position:y", RIVAL_LOCAL.y - 0.06, 0.42)
+		if is_instance_valid(mat_rival):
+			mat_rival.set_shader_parameter("aura_glow", 0.0)
+	if is_instance_valid(ring_e):
+		ring_e.create_tween().tween_property(ring_e, "scale", Vector3.ONE * 0.35, 0.45)
+
+	if is_instance_valid(fighter):
+		if is_instance_valid(mat_fighter):
+			mat_fighter.set_shader_parameter("aura_color", Color("ffd95e"))
+			mat_fighter.set_shader_parameter("aura_glow", 0.65)
+		var ftw := fighter.create_tween()
+		# First joyful victory leap + spin!
+		ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y + 1.35, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fighter, "rotation:y", 1.40 + TAU, 0.40).set_trans(Tween.TRANS_QUAD)
+		ftw.parallel().tween_property(fighter, "scale", Vector3(PET_SCALE * 0.94, PET_SCALE * 1.16, PET_SCALE * 0.94), 0.22)
+		ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		# Second cheerful bounce!
+		ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y + 0.85, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fighter, "scale", Vector3.ONE * (PET_SCALE * 1.06), 0.18)
+		ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y, 0.20).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fighter, "scale", Vector3.ONE * PET_SCALE, 0.22)
+		ftw.parallel().tween_property(fighter, "rotation:y", 1.40, 0.01)
+
+	if is_instance_valid(sideline_hero):
+		var htw := sideline_hero.create_tween()
+		for _i in 2:
+			htw.tween_property(sideline_hero, "position:y", 0.62, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			htw.tween_property(sideline_hero, "position:y", 0.04, 0.18).set_trans(Tween.TRANS_QUAD)
+
+	_spawn_shockwave(FIGHTER_LOCAL + Vector3(0.0, 0.25, 0.0), "ffe266", 0.35, 3.4, 0.55, false)
+	for j in 20:
+		var a := j * TAU / 20.0
+		var col: String = ["!ffe46b", "!8ef8ff", "!ffacd0", "!7dffc3"][j % 4]
+		var st: Node3D = art.star(root, FIGHTER_LOCAL + Vector3(0.0, 0.9, 0.0), 0.24, col)
+		var dst := FIGHTER_LOCAL + Vector3(cos(a) * (1.8 + fmod(j * 0.7, 1.8)), 1.6 + absf(sin(a * 3.0)) * 2.2, sin(a) * (1.8 + fmod(j * 0.5, 1.4)))
+		var tws := st.create_tween()
+		tws.set_parallel(true)
+		tws.tween_property(st, "position", dst, 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tws.tween_property(st, "scale", Vector3.ONE * 0.02, 0.52).set_delay(0.28)
+		tws.chain().tween_callback(st.queue_free)
+
+
+## Defeat Settlement 3D Pose: Fighter slumps softly, Hero leans sympathetically, Rival bounces!
+func play_defeat_pose(art) -> void:
+	if not is_instance_valid(root):
+		return
+	settlement_mode = "defeat"
+	pulse_camera(Vector3(-2.0, -0.05, 0.0), -1.8, 0.15)
+
+	if is_instance_valid(fighter):
+		var ftw := fighter.create_tween()
+		ftw.set_parallel(true)
+		ftw.tween_property(fighter, "scale", Vector3(PET_SCALE * 1.12, PET_SCALE * 0.72, PET_SCALE * 1.12), 0.45).set_trans(Tween.TRANS_QUAD)
+		ftw.tween_property(fighter, "rotation:z", -0.34, 0.45)
+		ftw.tween_property(fighter, "position:y", FIGHTER_LOCAL.y - 0.05, 0.45)
+		if is_instance_valid(mat_fighter):
+			mat_fighter.set_shader_parameter("aura_glow", 0.0)
+	if is_instance_valid(ring_p):
+		ring_p.create_tween().tween_property(ring_p, "scale", Vector3.ONE * 0.28, 0.45)
+
+	if is_instance_valid(sideline_hero):
+		var htw := sideline_hero.create_tween()
+		htw.set_parallel(true)
+		htw.tween_property(sideline_hero, "rotation:z", -0.22, 0.35)
+		htw.tween_property(sideline_hero, "position:x", HERO_LOCAL.x + 0.45, 0.35)
+
+	if is_instance_valid(rival):
+		var rtw := rival.create_tween()
+		rtw.tween_property(rival, "position:y", RIVAL_LOCAL.y + 0.65, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		rtw.tween_property(rival, "position:y", RIVAL_LOCAL.y, 0.24).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+	for j in 8:
+		var a := j * TAU / 8.0
+		var puff: Node3D = art.star(root, FIGHTER_LOCAL + Vector3(cos(a) * 0.55, 0.65, sin(a) * 0.55), 0.15, "!b5d6eb")
+		var twp := puff.create_tween()
+		twp.set_parallel(true)
+		twp.tween_property(puff, "position:y", 1.75 + (j % 3) * 0.25, 0.65)
+		twp.tween_property(puff, "scale", Vector3.ONE * 0.02, 0.55).set_delay(0.15)
+		twp.chain().tween_callback(puff.queue_free)
+
+
 func play_phase2_nova(art) -> void:
 	if not is_instance_valid(root):
 		return
@@ -749,9 +999,10 @@ func update(camera: Camera3D, elapsed: float, dt: float) -> void:
 	entry_progress = minf(1.0, entry_progress + dt * 2.0)
 	var ease_in := 1.0 - pow(1.0 - entry_progress, 3.0)
 
-	# Smoothly decay dynamic camera focus, zoom & shake
-	cam_focus_bias = cam_focus_bias.lerp(Vector3.ZERO, minf(1.0, dt * 3.6))
-	cam_zoom_bias = lerpf(cam_zoom_bias, 0.0, minf(1.0, dt * 3.6))
+	# Smoothly decay dynamic camera focus, zoom & shake (hold steady during throw wind-up!)
+	if not intro_cam_lock:
+		cam_focus_bias = cam_focus_bias.lerp(Vector3.ZERO, minf(1.0, dt * 2.8))
+		cam_zoom_bias = lerpf(cam_zoom_bias, 0.0, minf(1.0, dt * 2.8))
 	shake_trauma = maxf(0.0, shake_trauma - dt * 1.85)
 	var shake_off := Vector3.ZERO
 	if shake_trauma > 0.001:
@@ -788,12 +1039,15 @@ func update(camera: Camera3D, elapsed: float, dt: float) -> void:
 
 
 func close() -> void:
+	if is_instance_valid(satchel_node):
+		satchel_node.queue_free()
 	if is_instance_valid(root):
 		root.queue_free()
 	root = null
 	fighter = null
 	rival = null
 	sideline_hero = null
+	satchel_node = null
 	mat_fighter = null
 	mat_rival = null
 	ring_p = null
@@ -804,3 +1058,6 @@ func close() -> void:
 	night_lights.clear()
 	floating_motes.clear()
 	rival_awakened = false
+	intro_active = false
+	intro_cam_lock = false
+	settlement_mode = ""

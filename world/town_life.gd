@@ -11,8 +11,6 @@ var guests=[]
 var homes=[]
 var approach_id=-1
 var nearby=-1
-var action
-var ledger_loaded=false
 var social=[false,false,false,false]
 var trail=[]
 var trail_timer=0.
@@ -20,22 +18,18 @@ var hint_timer=0.
 var props=[]
 var celebration=-1
 var play_left=0.
+const SIGN_IDS=[0,1,2,3,4,5,6,7,9,10,11,12,13,14]
 
 func restore(cfg):
 	journal.restore(cfg)
-	ledger_loaded=cfg.has_section_key("town","ledger")
 
 func setup(game):
 	g=game
 	ui=g.ui
-	if not ledger_loaded:
-		for id in g.explore.collected_ids:
-			if id in g.explore.nodes: journal.grant(g.explore.nodes[id].data.kind)
-		ledger_loaded=true
 	pages.setup(self)
 	rooms.setup(self)
-	action=ui.button(ui.world,"",995,572,254,55,interact,ui.GOLD,ui.INK,17)
-	action.hide()
+	for id in SIGN_IDS:
+		ui.create_town_sign(id,caption(id),activate_or_approach.bind(id))
 	for i in 4:
 		var data=journal.VISITORS[i]
 		var pet=g.art.pet(g.art.creatures,4+i)
@@ -66,7 +60,6 @@ func setup(game):
 
 func refresh():
 	nearby=-1
-	action.hide()
 	for i in guests.size():
 		guests[i].visible=journal.available(i,g.night) and i!=journal.companion
 		if not guests[i].visible:
@@ -96,9 +89,16 @@ func target_pos(id):
 	return object_at(id).global_position
 
 func caption(id):
-	if id>=9: return ["进入研究所","进入爪印诊所","登上钟楼","果香集市 · 购买","和伙伴抛球","在花园休息"][id-9]
+	if id>=9: return ["进入研究所","进入诊所","登上钟楼","果香集市","追球草坪","花影小园"][id-9]
 	if id<4: return ("玩耍 · " if id in journal.pals else "观察 · ")+journal.VISITORS[id][0]
-	return ["栗安的委托","梅子的果摊","诺尔的夜曲","芙萝的茶会","巡游员的消息"][id-4]
+	return ["小莹","小敏","小翔","小奇"][id-4]
+
+func activate_or_approach(id):
+	if g.mode!="island": return
+	if closest()==id:
+		activate(id)
+	else:
+		approach(id)
 
 func approach(id):
 	if g.mode!="island": return
@@ -112,7 +112,7 @@ func approach(id):
 func hit(pos):
 	var best=-1
 	var score=INF
-	for i in 9:
+	for i in 8:
 		var obj=object_at(i)
 		if not obj.visible: continue
 		var pt=obj.global_position+Vector3.UP*(.79 if i>=4 else obj.get_child(1).position.y+.06)
@@ -130,7 +130,7 @@ func closest():
 	if g.hero.position.distance_to(g.WINDBELL_ORIGIN)>39: return -1
 	var id=-1
 	var score=INF
-	for i in 15:
+	for i in SIGN_IDS:
 		if i<4 and not guests[i].visible: continue
 		var d=g.hero.position.distance_to(target_pos(i))
 		if d<score and d<(2.35 if i>=9 else 2.12):
@@ -147,7 +147,6 @@ func interact():
 
 func activate(id):
 	g.clear_intent()
-	action.hide()
 	g.touch_input.reset()
 	ui.joystick.reset()
 	if id>=13:
@@ -155,12 +154,10 @@ func activate(id):
 	elif id>=9 and id<=11:
 		rooms.enter(id-8)
 	elif id==12:
-		pages.job(3)
-	elif id==8:
-		pages.rumor()
-	elif id>=4:
-		pages.job([0,3,2,1][id-4])
-	else:
+		pages.talk(1,0)
+	elif id>=4 and id<=7:
+		pages.talk(id-4,0)
+	elif id>=0 and id<4:
 		if not guests[id].visible: return
 		if id not in journal.seen:
 			journal.seen.append(id)
@@ -175,8 +172,6 @@ func tick(dt):
 			return
 		elif g.route.is_empty(): approach_id=-1
 	nearby=closest()
-	action.visible=nearby>=0 and not g.leisure.active
-	if nearby>=0: action.text=caption(nearby)+("   E" if not ui.touch_ui_active else "")
 	if not g.art.creatures.visible: return
 	hint_timer-=dt
 	play_left=maxf(0.,play_left-dt)
