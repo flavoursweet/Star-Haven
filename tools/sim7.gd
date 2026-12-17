@@ -19,10 +19,12 @@ func fight(r,k):
 				if sk.effect=="burn" and not b.enemy.statuses.has("burn"): value+=5
 				if sk.effect=="poison": value+=6
 				if sk.effect=="vulnerable" and not b.enemy.statuses.has("vulnerable"): value+=b.player.atk
+				if sk.effect=="energy": value+=float(b.player.atk)*1.2
 				if sk.effect=="strength" and b.turn==0: value+=10
-				if value/sk.cost>score:
+				var denom=maxf(0.5,float(sk.cost))
+				if value/denom>score:
 					best=i
-					score=value/sk.cost
+					score=value/denom
 			if best<0: break
 			b.execute_turn(best)
 		if not b.finished: b.end_turn()

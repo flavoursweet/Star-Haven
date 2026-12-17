@@ -50,7 +50,7 @@ func run():
 	test.enemy.statuses.burn=2
 	test.intent=[]
 	test.end_turn()
-	check(test.enemy.hp==54 and test.enemy.shield==10 and test.enemy.atk==16 and test.intent[0].key=="sword_plume","burn")
+	check(test.enemy.hp==53 and test.enemy.shield==10 and test.enemy.statuses.get("strength",0)==2 and test.intent[0].key=="sword_plume","burn")
 	test.begin(r,15,false,true)
 	test.enemy.hp=1
 	test.enemy.dodge=0
@@ -63,7 +63,7 @@ func run():
 	await snap("challenge")
 	check(press("挑战小剑"),"no prerequisites")
 	await ready_ui()
-	check(b.gate and not b.preview and b.enemy.level==18 and b.enemy.hp==108 and b.enemy.atk==14 and b.enemy.def==11,"stats")
+	check(b.gate and not b.preview and b.enemy.level==18 and b.enemy.hp==109 and b.enemy.atk==15 and b.enemy.def==10,"stats")
 	check(not b.can_item("ball1") and not b.item_turn("ball1",1,true).ok,"no capture")
 	b.player.hp=1
 	b.player.dodge=0
@@ -73,7 +73,7 @@ func run():
 	await snap("failed")
 	check(press("再次挑战"),"retry")
 	await ready_ui()
-	check(g.mode=="duel" and b.player.hp==b.player.max_hp and b.enemy.hp==108,"fresh fight")
+	check(g.mode=="duel" and b.player.hp==b.player.max_hp and b.enemy.hp==109,"fresh fight")
 	b.player.hp=22
 	g.retreat()
 	await ready_ui()
@@ -84,7 +84,7 @@ func run():
 	await ready_ui()
 	b.enemy.dodge=0
 	b.player.crit=0
-	b.enemy.hp=54+b.player.atk
+	b.enemy.hp=54+b.damage(b.player,b.enemy,b.player.skills[0])
 	b.intent=[r.D.skill("guard",b.enemy.type)]
 	g.act(0)
 	if gl:
@@ -92,7 +92,7 @@ func run():
 		await create_timer(.33).timeout
 		await snap("awaken")
 	await ready_ui()
-	check(b.enemy.hp==54 and b.enemy.shield==10 and b.enemy.atk==16 and b.blade_pending,"threshold")
+	check(b.enemy.hp==54 and b.enemy.shield==10 and b.enemy.statuses.get("strength",0)==2 and b.blade_pending,"threshold")
 	check(b.intent[0].key=="guard","preserve plan")
 	g.end_turn()
 	await ready_ui()
@@ -100,7 +100,7 @@ func run():
 	await snap("intent")
 	g.act(0)
 	await ready_ui()
-	check(b.enemy.atk==16 and not b.blade_pending,"once")
+	check(b.enemy.statuses.get("strength",0)==2 and not b.blade_pending,"once")
 	b.enemy.shield=0
 	b.enemy.hp=1
 	g.act(0)

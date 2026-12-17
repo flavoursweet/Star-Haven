@@ -1901,7 +1901,7 @@ func _play_turn_beats(res:Dictionary, my_seq:int):
 			if battle_seq_id!=my_seq or mode!="duel": return
 
 		elif btype=="phase2":
-			ui.show_move_banner("剑羽觉醒  ·  格挡 +10    攻击 +2","79dcff",1.2)
+			ui.show_move_banner("剑羽觉醒  ·  格挡 +%d    力量 +2"%battle_engine.enemy.def,"79dcff",1.2)
 			battle_stage.play_phase2_nova(art)
 			sfx_battle_cue("blade_charge")
 			chime(880)

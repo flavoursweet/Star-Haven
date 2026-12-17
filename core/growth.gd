@@ -103,7 +103,10 @@ func gain(p,amount):
 		p.xp-=D.need(p.level)
 		p.level+=1
 		if p.level in D.NODES: log.append(roll(p,p.level))
-	if p.level>before: p.hp=D.get_pet(p.kind,p.level).hp
+	if p.level>before and p.hp>0:
+		var old_max:int=D.get_pet(p.kind,before).hp
+		var new_max:int=D.get_pet(p.kind,p.level).hp
+		p.hp=mini(new_max,p.hp+maxi(0,new_max-old_max))
 	return "、".join(log)
 
 func price(key):

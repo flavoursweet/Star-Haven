@@ -27,7 +27,7 @@ static func show(ui):
 	ui.label(purse,"+%d"%g.battle_coins,65,0,74,64,26,"ffe195",true,0)
 	for i in g.battle_rewards.size():
 		reward_row(ui,page,g.battle_rewards[i],i)
-	ui.label(page,"升级的星灵会回满生命",41,h-81,370,56,18,ui.MINT,true,0)
+	ui.label(page,"升级只补生命上限增加的部分",41,h-81,370,56,18,ui.MINT,true,0)
 	ui.button(page,"返回探索",474,h-82,251,57,g.return_home,ui.MINT,ui.WHITE,20)
 
 static func reward_row(ui,page,r,i,fruit=false):

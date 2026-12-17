@@ -666,22 +666,22 @@ func duel():
 	banner_lbl=label(banner_panel,"",12,0,406,48,20,"fff9e4",true)
 	banner_panel.hide()
 	controls=rect(Control.new(),battle,0,0,1280,720)
-	var meter=panel(controls,565,490,150,46,"102f49ec",23,"ffe29a",2,4)
-	for j in 3:
+	var meter=panel(controls,520,490,240,46,"102f49ec",23,"ffe29a",2,4)
+	for j in 5:
 		var pts=PackedVector2Array()
 		for n in 10:
 			pts.append(Vector2.UP.rotated(n*PI/5.)*(18 if n%2==0 else 9.5))
-		var halo=panel(meter,20+45*j,14,20,18,"ffc231",9)
+		var halo=panel(meter,20+45*j,14,20,18,"74ebff" if j>=3 else "ffc231",9)
 		halo.name="Halo%d"%j
 		var halo_box=halo.get_theme_stylebox("panel")
 		halo_box.shadow_size=10
-		halo_box.shadow_color=Color("ffb1296e")
+		halo_box.shadow_color=Color("59dfff6e" if j>=3 else "ffb1296e")
 		for layer in 2:
 			var star=Polygon2D.new()
 			meter.add_child(star)
 			star.polygon=pts
 			star.position=Vector2(30+45*j,23)
-			star.color=Color("ffda65" if layer else "49677a")
+			star.color=Color(("7ef5ff" if j>=3 else "ffda65") if layer else "49677a")
 			if layer: energy.append(star)
 	var count=eng.player.skills.filter(func(sk): return sk.key!="").size()
 	var x=640-count*76+6
@@ -690,7 +690,8 @@ func duel():
 		if not sk.key:
 			skill_btns.append(null)
 			continue
-		var bg="fff9e9" if idx==0 else ("b7eee2" if idx==1 else ("ffe2bd" if sk.hits else "e2dcff"))
+		var is_en_sk=sk.key in ["wellspring","blood_mana","gather","bank_energy"]
+		var bg="fff9e9" if idx==0 else ("b7eee2" if idx==1 else ("d5f5ef" if is_en_sk else ("ffe2bd" if sk.hits else "e2dcff")))
 		var btn=button(controls,"",x,548,140,148,cast_card.bind(idx),bg)
 		x+=152
 		skill_btns.append(btn)
@@ -705,8 +706,8 @@ func duel():
 		)
 		btn.mouse_exited.connect(clear_tip)
 		glyph(btn,sk.key,42,10,56)
-		var cost=panel(btn,7,7,30,30,NAVY,15)
-		label(cost,str(sk.cost),0,0,30,30,17,GOLD,true)
+		var cost=panel(btn,7,7,30,30,"0d7863" if sk.cost==0 else NAVY,15)
+		label(cost,str(sk.cost),0,0,30,30,17,WHITE if sk.cost==0 else GOLD,true)
 		label(btn,sk.name,2,66,136,33,19,INK,true)
 		var value=label(btn,"",4,97,132,46,16,INK,true)
 		value.name="Value"
@@ -917,10 +918,13 @@ func duel_update(msg, animate_bars:bool=false):
 		value.add_theme_font_size_override("font_size",14 if text.length()>10 else 16)
 		var raw=roundi(sk.scale*pu.atk)
 		var actual=eng.damage(pu,eu,sk)
+		var g_now=eng.guard_value(pu,sk)
+		var g_base=roundi(float(pu.def)*{"guard":1.0,"bank_energy":1.0,"brace":1.0,"shell":1.8,"spine":1.0,"spring":0.7,"fast":0.8}.get(sk.key,0.0))
 		var tone=INK
 		if usable:
-			if actual>raw or (eng.guard_value(pu,sk)>0 and pu.statuses.has("tough")): tone="007344"
-			elif actual<raw: tone="b62c28"
+			if actual>raw or g_now>g_base: tone="007344"
+			elif actual<raw and sk.key!="wave": tone="b62c28"
+			elif sk.key=="wave" and actual<=0: tone="b62c28"
 		value.add_theme_color_override("font_color",Color(tone))
 
 func gate_result(won):
@@ -934,7 +938,7 @@ func gate_result(won):
 	label(header,title,129,9,524,49,29,"ffdb88",true,0)
 	label(header,"小剑  ·  剑羽狼   Lv.%d"%game.battle_engine.enemy.level,130,58,486,35,18,WHITE,true,0)
 	label(box,"保留剩余生命，可随时再挑战。" if game.retreated else "出战队伍已免费恢复全部生命",32,164,654,51,24,MINT,true)
-	label(box,"半血时剑羽狼获得 10 格挡，攻击 +2。留意下一轮的苍羽剑舞。",20,224,678,42,17,INK,true)
+	label(box,"半血时剑羽狼获得苍羽护盾与力量 +2，留意下一轮的苍羽剑舞。",20,224,678,42,17,INK,true)
 	if not game.gate_saved: label(box,"存档失败，请先返回小镇检查存档。",25,315,668,31,16,"ae4131",true)
 	button(box,"返回小镇",50,354,280,57,game.return_home,MINT,WHITE,19)
 	button(box,"再次挑战",350,354,318,57,game.retry_gate,GOLD,INK,19)

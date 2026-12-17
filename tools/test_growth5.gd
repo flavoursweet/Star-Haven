@@ -71,7 +71,7 @@ func run():
 	r.gain(learner,1)
 	check(learner.hp==0,"XP alone does not heal")
 	r.gain(learner,D.need(learner.level))
-	check(learner.hp==D.get_pet(9,learner.level).hp,"level restores fainted pet")
+	check(learner.hp==0,"level does not revive fainted pet")
 	check(r.catch_chance("ball1",1,25)==85 and r.catch_chance("ball3",1,25)==95 and r.catch_chance("ball1",25,25)==10,"capture odds")
 	for lv in range(1,17):
 		var pet=r.capture(1,lv)
@@ -123,7 +123,7 @@ func run():
 	r.stock.ball3=1
 	g.use_item("ball3")
 	check(g.mode=="result" and b.captured and r.stock.ball3==0,"captured")
-	check(r.captain().hp==D.get_pet(0,2).hp,"capture level up heals")
+	check(r.captain().hp==3+(D.get_pet(0,2).hp-D.get_pet(0,1).hp),"capture level up adds delta")
 	check(r.team.size()==2 and r.pets[2].q==2 and 1 in g.friends,"reveal")
 	g.return_home()
 	check(not g.wild_map[1].visible,"hidden temporarily")

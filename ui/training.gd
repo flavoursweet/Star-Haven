@@ -118,6 +118,7 @@ func select_pet(id):
 	else: detail(0)
 
 func feed_fruit(a):
+	var before_hp=a.hp
 	var before=a.known.size()
 	var reward={"kind":a.kind,"xp":a.xp,"level":a.level,"gain":r.ITEMS[item][2],"skill":"","note":""}
 	var result=r.use(a,item)
@@ -143,7 +144,7 @@ func feed_fruit(a):
 	more.visible=r.stock[item]>0
 	tw.tween_callback(func():
 		if not p.is_visible_in_tree() or section!="fruit_result": return
-		status.text="升级成功，生命已回满" if a.level>reward.level else "再获得 %d 经验即可升级"%(D.need(a.level)-a.xp)
+		status.text=("已升级，倒下状态保留" if a.hp==0 else "升级成功，生命 +%d"%(a.hp-before_hp)) if a.level>reward.level else "再获得 %d 经验即可升级"%(D.need(a.level)-a.xp)
 		more.disabled=false
 	)
 
@@ -384,7 +385,7 @@ func battle_menu(kind):
 		for i in 2:
 			var u=b.player if i==0 else b.enemy
 			ui.label(p,"%s  攻%d 防%d  暴击 %.1f%%  闪避 %.1f%%"%[u.name,u.atk,u.def,u.crit if not b.tutorial else 0.,u.dodge if not b.tutorial else 0.],30+i*361,382,355,30,15,INK,true,0)
-		ui.label(p,"普通命中数值，格挡先扣。每段独立判定，暴击 ×1.5。",30,448,507,40,15,INK,false,0)
+		ui.label(p,"普通命中数值，格挡先扣。每轮星能上限 5，暴击 ×1.5（琉璃狐异能 ×1.85）。",30,448,507,40,15,INK,false,0)
 		ui.button(p,"状态说明",566,448,188,44,status_help,TEAL,PAPER,16)
 		return
 	if kind=="swap":
@@ -417,4 +418,4 @@ func status_help():
 	for m in D.STATUS_META.values():
 		ui.label(p,m.label+"    "+m.desc,40,74+i*45,710,42,17,INK,true,0)
 		i+=1
-	ui.label(p,"格挡在己方下轮开始时清空。持续伤害与反击直接扣生命。",39,442,714,45,16,TEAL,true,0)
+	ui.label(p,"除保留护盾效果外，格挡在下轮开始时清空。10 级解锁全星灵二阶觉醒被动。",39,442,714,45,16,TEAL,true,0)

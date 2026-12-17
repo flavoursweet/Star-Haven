@@ -68,9 +68,10 @@ func run():
 	p.tracker()
 	walk("duel")
 	if g.mode=="duel":
-		g.act(2)
 		g.act(0)
+		g.act(2)
 		g.end_turn()
+		g.act(0)
 		g.act(2)
 		check(s.stage==2 and j.gold==3 and r.captain().hp==r.D.get_pet(r.captain().kind,r.captain().level).hp,"first win")
 		g.return_home()
