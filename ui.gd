@@ -365,10 +365,7 @@ func world_map_modal():
 	update_detail.call(WorldLayoutData.get_region(game.current_region_id))
 
 func refresh():
-	var caught:=0
-	for pid in [1,2,3,8,9,10,11,12,13]:
-		if game.friends.has(pid): caught+=1
-	progress.text="结识星灵   %d / 9" % caught if caught<9 else "全镇星灵   9 / 9"
+	progress.text="野生星灵   %d / %d"%[game.album_count(),game.WILD_IDS.size()]
 	mute.text="音效  开" if game.sound_on else "音效  关"
 	for pid in [1,2,3,8,9,10,11,12,13]:
 		if pet_tags.has(pid):
@@ -420,16 +417,28 @@ func _manage_owned_pet(uid: int):
 		game.training.section = "team"
 		game.training.select_pet(uid)
 
+func open_album():
+	game.mode="book"
+	game.touch_input.reset()
+	collection(1,0)
+
 func collection(view_mode:int=0,page_idx:int=0):
 	var p=modal(936,540)
 	if view_mode==1:
 		var roster:Array=BattleDataRef.ROSTER_IDS
-		var cap_cnt:=0
-		for sp_id in roster:
-			if _is_species_captured(int(sp_id)):
-				cap_cnt+=1
+		var cap_cnt=game.album_count()
+		var j=game.life.journal
+		var total=game.WILD_IDS.size()
 		label(p,"星灵图鉴",34,16,160,42,28,INK,true,0)
-		label(p,"已收集 %d / %d 只星灵  ·  点击星灵查看详情"%[cap_cnt,roster.size()],36,64,600,26,15,"537180",false,0)
+		label(p,"野生星灵  %d / %d   ·   王奇奇和剑羽狼不计入收集"%[cap_cnt,total],36,64,600,26,15,"537180",false,0)
+		var prize=panel(p,696,382,204,128,"173854",18,"efc86b",2)
+		var icons=preload("res://ui/item_icons.gd")
+		label(prize,"小奇的图鉴奖励",4,8,196,29,17,"ffe596",true)
+		icons.put(self,prize,"star",17,43,37)
+		icons.put(self,prize,"gold",99,43,37)
+		label(prize,"×%d"%j.ALBUM_PRIZE.star,54,42,44,39,18,WHITE,true,0)
+		label(prize,"×%d"%j.ALBUM_PRIZE.gold,137,42,65,39,17,WHITE,true,0)
+		label(prize,"已领取" if j.album_paid else ("找小奇领奖" if cap_cnt==total else "还差 %d 种"%(total-cap_cnt)),4,88,196,30,16,"9aeadb",true)
 		button(p,"星灵仓库",624,20,132,42,collection.bind(0,0),GOLD,INK,16)
 		button(p,"返回探索",770,20,134,42,game.close_book,NAVY,WHITE,16)
 		for idx in roster.size():
@@ -449,8 +458,11 @@ func collection(view_mode:int=0,page_idx:int=0):
 			card_btn.add_theme_stylebox_override("hover",st_h)
 			card_btn.add_theme_stylebox_override("pressed",st_p)
 			var icon:TextureRect=portrait(card_btn,pid,59,8,86)
-			if not owned:
+			if not owned and pid!=15:
 				icon.material=_get_gray_mat()
+			if owned or pid==15:
+				var mark=panel(card_btn,9,9,48,23,MINT if owned else NAVY,10)
+				label(mark,"挑战" if pid==15 else ("初始" if pid==0 else "点亮"),0,0,48,23,13,WHITE,true)
 			label(card_btn,str(pd["name"]),6,95,192,28,16,INK if owned else "6e7c84",true,1)
 		return
 	var growth=game.growth
@@ -513,11 +525,11 @@ func codex_detail(pid:int):
 	var tp=panel(p,172,26,48,26,ti["color"],10)
 	label(tp,str(ti["label"]),0,0,48,26,14,INK,true,1)
 	var cap_pill=panel(p,230,26,78,26,MINT if owned else "d5d0c4",10)
-	label(cap_pill,"已捕获" if owned else "未捕获",0,0,78,26,13,WHITE if owned else "5c6870",true,1)
+	label(cap_pill,"仅挑战" if pid==15 else ("已点亮" if owned else "未捕获"),0,0,78,26,13,WHITE if owned else "5c6870",true,1)
 	button(p,"返回图鉴",462,18,128,42,collection.bind(1,0),NAVY,WHITE,16)
 	var frame_box=panel(p,34,78,194,256,"f2eddd" if owned else "eae6dc",20,"7bc4a4" if owned else "cfc8b8",2)
 	var icon:TextureRect=portrait(frame_box,pid,25,22,144)
-	if not owned:
+	if not owned and pid!=15:
 		icon.material=_get_gray_mat()
 	label(frame_box,"一级基础属性",0,171,194,24,14,"537180",true,1)
 	label(frame_box,"血%d  攻%d  防%d"%[int(pd["hp"]),int(pd["atk"]),int(pd["def"])],8,195,178,28,14,INK,true,1)
@@ -570,12 +582,12 @@ func inspect_skill(i):
 	if game.busy or game.mode!="duel" or overlay.visible: return
 	var eng=game.battle_engine
 	var sk=eng.player.skills[i]
-	var limit="每场一次" if sk.key in BattleDataRef.ONCE else ("可重复" if i<2 else "每轮一次")
-	tip.get_node("Name").text="%s   ·   %d 星能   ·   %s"%[sk.name,sk.cost,limit]
-	tip.get_node("Info").text=eng.preview_text(eng.player,eng.enemy,sk)+"   "+sk.desc
+	var limit=BattleDataRef.limit(sk.key)
+	tip.get_node("Name").text="%s   ·   %d 星能   ·   %s"%[sk.name,eng.cost_of(sk),limit]
+	tip.get_node("Info").text=sk.desc+("  ·  "+eng.RES_LABEL[eng.resonance(sk)] if eng.resonance(sk) else "")
 	tip.show()
 	for j in energy.size():
-		energy[j].modulate=Color("ff9966") if j>=star_count-sk.cost else Color.WHITE
+		energy[j].modulate=Color("ff9966") if j>=star_count-eng.cost_of(sk) else Color.WHITE
 
 func clear_tip():
 	hold_serial+=1
@@ -637,7 +649,7 @@ func duel():
 		for state in ["normal","hover","pressed"]:
 			face.get_theme_stylebox(state).set_corner_radius_all(34)
 		portrait(face,u.id,3,3,62)
-		label(p,pd.name,91,5,108,32,20,WHITE,true,0)
+		label(p,u.name,91,5,108,32,16 if eng.elite and i==1 else 20,WHITE,true,0)
 		label(p,"Lv.%d"%u.level,192,6,52,32,15,"ffe3a3",true)
 		var tp=panel(p,248,9,32,24,ti.color,10)
 		label(tp,ti.label,0,0,32,24,14,INK,true)
@@ -666,7 +678,7 @@ func duel():
 	banner_lbl=label(banner_panel,"",12,0,406,48,20,"fff9e4",true)
 	banner_panel.hide()
 	controls=rect(Control.new(),battle,0,0,1280,720)
-	var meter=panel(controls,520,490,240,46,"102f49ec",23,"ffe29a",2,4)
+	var meter=panel(controls,520,466,240,46,"102f49ec",23,"ffe29a",2,4)
 	for j in 5:
 		var pts=PackedVector2Array()
 		for n in 10:
@@ -707,7 +719,13 @@ func duel():
 		btn.mouse_exited.connect(clear_tip)
 		glyph(btn,sk.key,42,10,56)
 		var cost=panel(btn,7,7,30,30,"0d7863" if sk.cost==0 else NAVY,15)
-		label(cost,str(sk.cost),0,0,30,30,17,WHITE if sk.cost==0 else GOLD,true)
+		label(cost,str(sk.cost),0,0,30,30,17,WHITE if sk.cost==0 else GOLD,true).name="Amount"
+		cost.name="Cost"
+		var star=panel(btn,1,-28,138,29,"ffdb74",12,"fff2b1",2)
+		star.name="Resonance"
+		star.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		label(star,"",0,0,138,29,14,INK,true).name="Effect"
+		star.hide()
 		label(btn,sk.name,2,66,136,33,19,INK,true)
 		var value=label(btn,"",4,97,132,46,16,INK,true)
 		value.name="Value"
@@ -736,7 +754,7 @@ func duel():
 	end_button=button(controls,"结束回合",1110,572,146,90,game.end_turn,GOLD,INK,22)
 	for state in ["normal","hover","pressed","disabled"]:
 		end_button.get_theme_stylebox(state).set_corner_radius_all(45)
-	tip=panel(controls,452,368,376,108,"122e49fa",18,"ffda83",2,5)
+	tip=panel(controls,452,350,376,108,"122e49fa",18,"ffda83",2,5)
 	label(tip,"",14,8,348,35,18,"ffda83",true).name="Name"
 	var info=label(tip,"",16,44,344,56,16,WHITE,true)
 	info.name="Info"
@@ -912,8 +930,18 @@ func duel_update(msg, animate_bars:bool=false):
 		btn.modulate=Color.WHITE if usable else Color(.72,.79,.84,.84)
 		var value=btn.get_node("Value")
 		var text=eng.preview_text(pu,eu,sk)
-		if sk.key in pu.spent: text="本场已用"
-		elif sk.key in pu.used: text="本轮已用"
+		var reason=eng.reason(sk)
+		if reason: text=reason
+		btn.get_node("Cost/Amount").text=str(eng.cost_of(sk))
+		var star=btn.get_node("Resonance")
+		var bonus=eng.resonance(sk)
+		if bonus and (not star.visible or star.get_meta("bonus","")!=bonus):
+			star.set_meta("bonus",bonus)
+			star.show()
+			star.get_node("Effect").text="✦ "+eng.RES_LABEL[bonus]
+			star.modulate.a=.5
+			star.create_tween().tween_property(star,"modulate:a",1.,.3)
+		elif not bonus: star.hide()
 		value.text=text
 		value.add_theme_font_size_override("font_size",14 if text.length()>10 else 16)
 		var raw=roundi(sk.scale*pu.atk)

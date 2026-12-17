@@ -77,12 +77,12 @@ func advance(r,story,expected,extra=false):
 	var prize={}
 	match phase:
 		NEW: prize={"star":2}
-		SHOW: prize={"gold":25,"fruit1":2}
+		SHOW: prize={"gold":80,"fruit1":2}
 		ASK:
 			bonus=extra
 			if bonus: prize={"gold":5}
 		DELIVER: pass
-		REPORT: prize={"gold":15,"fruit2":1,"xp":30}
+		REPORT: prize={"gold":60,"fruit2":1,"xp":30}
 		_: return {}
 	phase+=1
 	for key in prize:

@@ -36,8 +36,8 @@ func wild_win(kind):
 	return ""
 
 const REWARDS={
-	PAYMENT:{"gold":20,"fruit1":1,"ball1":2,"xp":20},
-	RECEIPT:{"gold":40,"ticket":1,"xp":60}
+	PAYMENT:{"gold":80,"fruit1":1,"ball1":2,"xp":20},
+	RECEIPT:{"gold":120,"ticket":1,"xp":60}
 }
 
 func advance(expected,npc,r):

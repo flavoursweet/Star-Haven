@@ -22,20 +22,20 @@ func run():
 	check(p.q==2 and p.locked and p.level==1 and p.slots==["bud"],"starter")
 	r.gain(p,880)
 	check(p.level==16 and p.xp==0,"curve")
-	check(p.known.size()+p.miss.size()==6 and 2 not in p.miss and p.slots.size()<=4,"five rolls")
+	check(p.known.size()+p.miss.size()+r.pending(p).size()==6 and 2 not in p.miss and p.slots.size()<=4,"five rolls")
 	r.gain(p,300)
 	check(p.level>16,"uncapped")
 	for k in D.ROSTER_IDS:
 		var pool=D.pool(k)
-		check(pool.size()==10 and D.get_pet(k).level==1,"compatible "+str(k))
+		check(pool.size()==20 and D.get_pet(k).level==1,"compatible "+str(k))
 		for key in pool: check(pool.count(key)==1 and key in D.MOVES,"valid "+key)
 		var trial=r.add(k,16,0)
-		check(trial.known.size()+trial.miss.size()==6 and trial.streak<=2,"history")
+		check(trial.known.size()+trial.miss.size()+r.pending(trial).size()==6 and trial.streak<=1,"history")
 		if not trial.miss.is_empty():
-			var n=trial.known.size()
+			var n=r.pending(trial).size()
 			j.gold=60
 			r.lesson(trial)
-			check(j.gold==0 and trial.known.size()==n+1,"lesson")
+			check(j.gold==0 and r.pending(trial).size()==n+1,"lesson")
 	var extra=r.add(1,5,0)
 	check(extra.uid!=2 and extra.kind==1 and extra.uid not in r.team,"duplicate")
 	j.gold=0
@@ -134,10 +134,12 @@ func run():
 	r.add(3,5,2)
 	g.training.roster()
 	g.training.select_pet(1)
+	g.training.confirm_skill(1,2,r.pending(r.captain())[0].cards[0])
 	g.training.toggle("bud")
 	g.training.toggle("bud")
 	g.life.pages.close()
 	g.start_duel(1)
+	b.player.hp=b.player.max_hp # Isolate potion cooldown from the preceding low-HP capture.
 	b.enemy.atk=1
 	b.enemy.dodge=0
 	b.enemy.hp=99

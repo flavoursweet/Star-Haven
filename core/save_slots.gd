@@ -79,6 +79,17 @@ func valid(d):
 		if not number(p.get("hp")) or not p.get("locked") is bool or not number(p.get("streak"),0,2): return false
 		if not distinct(p.get("miss"),G.D.NODES) or not distinct(p.get("known"),G.D.MOVES.keys()): return false
 		if not distinct(p.get("slots"),p.known) or p.slots.size()>4 or "hit" in p.known or "guard" in p.known: return false
+		var queue=p.get("choices",[])
+		if not queue is Array or queue.size()>G.D.NODES.size(): return false
+		var seen=p.known.duplicate()
+		var nodes=[]
+		for group in queue:
+			if not group is Dictionary or group.get("node") not in G.D.NODES or group.node in nodes or group.node>p.level: return false
+			nodes.append(group.node)
+			if not distinct(group.get("cards"),G.D.pool(p.kind)) or group.cards.size() not in [1,2,3]: return false
+			for key in group.cards:
+				if key in seen: return false
+				seen.append(key)
 		if p.kind==0: starter=true
 	if not starter: return false
 	for key in g.stock:
@@ -92,6 +103,7 @@ func valid(d):
 	if not number(s.get("stage"),0,6) or not number(s.get("vouchers"),0,1) or not number(s.get("paid"),0,5): return false
 	if not number(s.get("last"),-1,5) or not s.get("day") is String or not s.get("rabbit_seen") is bool: return false
 	if not number(d.economy.get("gold")) or not number(d.economy.get("star_coins")): return false
+	if not d.town.get("album_paid",false) is bool: return false
 	if not d.town.get("gate_pass",false) is bool: return false
 	if not distinct(d.town.get("seen"),[0,1,2,3]) or not distinct(d.town.get("pals"),[0,1,2,3]): return false
 	if not number(d.town.get("companion"),-1,3) or not d.town.get("melody") is bool: return false

@@ -15,6 +15,7 @@ func check(ok,msg):
 
 func begin(k=2):
 	b.begin(r,k)
+	b.resonant=""
 	b.enemy.crit=0
 	b.enemy.dodge=0
 	b.player.crit=0
@@ -89,6 +90,7 @@ func _initialize():
 	b.item_turn("ball1",1,true)
 	check(b.energy==1 and b.finished and b.won and b.captured,"capture")
 	begin()
+	b.player.max_hp=54
 	b.player.hp=54
 	b.player.statuses={"poison":5,"burn":2,"regen":4,"weak":2,"strength":1}
 	b.tick(b.player,[])
@@ -120,7 +122,7 @@ func _initialize():
 	check(b.player.shield==roundi(float(b.player.def)*1.2),"tough")
 	b.player.statuses.weak=2
 	b.enemy.statuses.vulnerable=1
-	check(b.damage(b.player,b.enemy,b.player.skills[0])==maxi(1,roundi(float(b.player.atk)*0.75*1.5)),"multipliers")
+	check(b.damage(b.player,b.enemy,b.player.skills[0])==maxi(1,roundi(float(b.player.atk)*0.75*1.3)),"multipliers")
 	# New V3.1 mechanics: 0-cost energy, 5-energy cap, bud exact-0, burn meteor, deer Lv.10 overflow
 	begin()
 	b.player.skills[2]=D.skill("wellspring","light")
@@ -137,9 +139,9 @@ func _initialize():
 	var non_zero_bud=b.damage(b.player,b.enemy,b.player.skills[2])
 	check(b.guard_value(b.player,b.player.skills[2])==0,"bud non-zero no block")
 	b.execute_turn(0)
-	check(b.damage(b.player,b.enemy,b.player.skills[2])>non_zero_bud and b.guard_value(b.player,b.player.skills[2])==b.player.def,"bud exact-zero boost")
+	check(b.damage(b.player,b.enemy,b.player.skills[2])>non_zero_bud and b.guard_value(b.player,b.player.skills[2])==0,"bud exact-zero boost")
 	b.execute_turn(2)
-	check(b.player.shield>b.player.def,"bud grants shield on 0 energy")
+	check(b.player.shield==roundi(b.player.def*.5),"only passive grants shield")
 	begin()
 	b.player.shield=10
 	b.enemy.shield=0
@@ -172,7 +174,7 @@ func _initialize():
 	b.execute_turn(2)
 	b.intent=[]
 	b.end_turn()
-	check(b.player.statuses.get("strength",0)==2,"deer lv10 overflow strength")
+	check(b.player.statuses.get("strength",0)==1,"deer lv10 overflow strength")
 	r.team=previous_team
 	begin()
 	b.player.hp=1

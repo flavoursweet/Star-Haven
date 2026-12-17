@@ -1,7 +1,9 @@
 extends RefCounted
 
-const END=[3,3,preload("res://core/winter.gd").DONE,4]
-const TITLES=["果摊的小麻烦","一包票纸","圣诞慰问礼","风灯节的邀请"]
+const ALBUM=4
+var total_wild=preload("res://core/battle_data.gd").WILD_IDS.size()
+var END=[3,3,preload("res://core/winter.gd").DONE,4,total_wild+2]
+const TITLES=["果摊的小麻烦","一包票纸","圣诞慰问礼","风灯节的邀请","点亮图鉴"]
 const HINTS=[
 	["","桃桃兔盯上了小敏的果子。","果摊安静了，小敏还欠你一笔工钱。","小敏结清了工钱。"],
 	["","小莹托你捎的票纸，彩票店还等着用。","收条盖好了，小莹这下能交差了。","小莹总算能按时下班了。"]
@@ -12,7 +14,7 @@ const CUES={
 	"任务完成":["ffa638",[523,659,784,1047]]
 }
 var states=[]
-var selected=3
+var selected=ALBUM
 var events=[]
 var timer=0.
 var caption
@@ -30,18 +32,22 @@ func refresh(g):
 	var next=[
 		mini(g.story.stage,3),maxi(0,g.story.stage-3),
 		g.life.journal.winter.phase,
-		4 if g.lit else g.found.size()]
+		4 if g.lit else g.found.size(),
+		END[ALBUM] if g.life.journal.album_paid else 1+g.album_count()]
 	if not states.is_empty():
-		for k in 4:
+		for k in TITLES.size():
 			if next[k]==states[k]: continue
 			var done=next[k]==END[k]
 			var accepted=k!=3 and states[k]==0
-			events.append(["任务完成" if done else ("接到任务" if accepted else "任务更新"),TITLES[k]])
+			var message=TITLES[k]
+			if k==ALBUM and not done:
+				message="图鉴点亮 · 找小奇" if next[k]==total_wild+1 else "点亮图鉴   %d / %d"%[next[k]-1,total_wild]
+			events.append(["任务完成" if done else ("接到任务" if accepted else "任务更新"),message])
 			if not done: selected=k
 	states=next
 	if not active(selected) or (selected==3 and title.text==""):
 		selected=-1
-		for k in 4:
+		for k in TITLES.size():
 			if active(k):
 				selected=k
 				break
@@ -53,6 +59,8 @@ func active(k):
 func idle():
 	caption.text="任务手记"
 	title.text="已全部完成" if selected<0 else TITLES[selected]
+	if selected==ALBUM:
+		title.text="找小奇领奖" if states[ALBUM]==total_wild+1 else "点亮图鉴   %d / %d"%[states[ALBUM]-1,total_wild]
 	if selected==3:
 		title.text="找回风铃    %d / 3"%states[3] if states[3]<3 else "风灯待点亮"
 
@@ -106,6 +114,10 @@ func notify_task(g,status):
 			melody.tween_interval(.115)
 
 func hint(g,k):
+	if k==ALBUM:
+		if g.life.journal.album_paid: return "风铃小镇的星灵都到齐了，小奇已发放奖励。"
+		if g.album_count()==total_wild: return "图鉴齐了，去南门找小奇领奖。"
+		return "南门的小奇在收集图鉴。已点亮 %d / %d 种。"%[g.album_count(),total_wild]
 	if k<2: return HINTS[k][states[k]]
 	if k==2:
 		return g.life.journal.winter.HINTS[states[k]]
@@ -123,9 +135,12 @@ func open(ui,expanded=false):
 	refresh(g)
 	var keys=[]
 	var archived=[]
-	for k in 4:
+	for k in TITLES.size():
 		if active(k): keys.append(k)
 		elif states[k]>0: archived.append(k)
+	if ALBUM in keys:
+		keys.erase(ALBUM)
+		keys.push_front(ALBUM)
 	var split=keys.size()
 	if expanded: keys.append_array(archived)
 	var extra=0 if archived.is_empty() else 62
@@ -143,6 +158,7 @@ func open(ui,expanded=false):
 		row.name="Task%d"%k
 		ui.label(row,TITLES[k],20,8,405,34,20,ui.INK,true,0)
 		ui.label(row,hint(g,k),20,43,520,34,16,"426365",false,0)
+		if k==ALBUM: ui.button(row,"看图鉴",420,19,112,48,ui.open_album,ui.GOLD,ui.INK,17)
 		if active(k) and k!=selected:
 			ui.button(row,"关注",548,20,114,48,focus.bind(g,k),ui.MINT,ui.WHITE,17)
 		else:

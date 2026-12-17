@@ -20,8 +20,8 @@ const SHAPES={
 static func texture(key):
 	if cache.has(key): return cache[key]
 	var kind=key.trim_suffix(key.right(1)) if key.right(1).is_valid_int() else key
-	var tier=clampi(int(key.right(1)),1,3) if key.right(1).is_valid_int() else 1
-	var colors={"fruit":["ff6543","d44999","ffac16"],"ball":["2397c6","9250de","fa6939"],"book":["379782","3276bf","9942b9"],"hp":["eb3656"],"en":["2481e1"],"ticket":["dc5484"],"xp":["16bfad"]}
+	var tier=clampi(int(key.right(1)),1,5) if key.right(1).is_valid_int() else 1
+	var colors={"fruit":["ff6543","d44999","ffac16"],"ball":["2397c6","9250de","fa6939"],"book":["379782","3276bf","9942b9","8a42d2","e9a019"],"hp":["eb3656"],"en":["2481e1"],"ticket":["dc5484"],"xp":["16bfad"]}
 	var palette=colors.get(kind,["ec9328"])
 	var color=palette[mini(tier-1,palette.size()-1)]
 	var shape=SHAPES.get(kind,"")

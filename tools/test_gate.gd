@@ -46,11 +46,11 @@ func run():
 	test.execute_turn(0)
 	check(not test.enemy.has("phase2_done") and test.enemy.level==30,"trial")
 	test.begin(r,15,false,true)
-	test.enemy.hp=57
+	test.enemy.hp=test.enemy.max_hp/2+3
 	test.enemy.statuses.burn=2
 	test.intent=[]
 	test.end_turn()
-	check(test.enemy.hp==53 and test.enemy.shield==10 and test.enemy.statuses.get("strength",0)==2 and test.intent[0].key=="sword_plume","burn")
+	check(test.enemy.hp==test.enemy.max_hp/2-1 and test.enemy.shield==test.enemy.def and test.enemy.statuses.get("strength",0)==2 and test.intent[0].key=="sword_plume","burn")
 	test.begin(r,15,false,true)
 	test.enemy.hp=1
 	test.enemy.dodge=0
@@ -63,7 +63,7 @@ func run():
 	await snap("challenge")
 	check(press("挑战小剑"),"no prerequisites")
 	await ready_ui()
-	check(b.gate and not b.preview and b.enemy.level==18 and b.enemy.hp==109 and b.enemy.atk==15 and b.enemy.def==10,"stats")
+	check(b.gate and not b.preview and b.enemy.level==18 and b.enemy.hp==roundi(r.D.get_pet(15,18).hp*2.16) and b.enemy.atk==13 and b.enemy.def==7,"stats")
 	check(not b.can_item("ball1") and not b.item_turn("ball1",1,true).ok,"no capture")
 	b.player.hp=1
 	b.player.dodge=0
@@ -73,7 +73,7 @@ func run():
 	await snap("failed")
 	check(press("再次挑战"),"retry")
 	await ready_ui()
-	check(g.mode=="duel" and b.player.hp==b.player.max_hp and b.enemy.hp==109,"fresh fight")
+	check(g.mode=="duel" and b.player.hp==b.player.max_hp and b.enemy.hp==b.enemy.max_hp,"fresh fight")
 	b.player.hp=22
 	g.retreat()
 	await ready_ui()
@@ -84,7 +84,7 @@ func run():
 	await ready_ui()
 	b.enemy.dodge=0
 	b.player.crit=0
-	b.enemy.hp=54+b.damage(b.player,b.enemy,b.player.skills[0])
+	b.enemy.hp=b.enemy.max_hp/2+b.damage(b.player,b.enemy,b.player.skills[0])
 	b.intent=[r.D.skill("guard",b.enemy.type)]
 	g.act(0)
 	if gl:
@@ -92,7 +92,7 @@ func run():
 		await create_timer(.33).timeout
 		await snap("awaken")
 	await ready_ui()
-	check(b.enemy.hp==54 and b.enemy.shield==10 and b.enemy.statuses.get("strength",0)==2 and b.blade_pending,"threshold")
+	check(b.enemy.hp==b.enemy.max_hp/2 and b.enemy.shield==b.enemy.def and b.enemy.statuses.get("strength",0)==2 and b.blade_pending,"threshold")
 	check(b.intent[0].key=="guard","preserve plan")
 	g.end_turn()
 	await ready_ui()
@@ -107,9 +107,9 @@ func run():
 	await ready_ui()
 	if gl: await create_timer(.48).timeout
 	await snap("victory_beat0")
-	check(g.mode=="result" and j.gate_pass and j.star_coins==1 and j.gold==100 and r.stock.fruit3==2,"prize")
+	check(g.mode=="result" and j.gate_pass and j.star_coins==1 and j.gold==200 and r.stock.fruit3==2,"prize")
 	g.settle()
-	check(j.gold==100 and r.stock.fruit3==2 and j.star_coins==1,"no repeat")
+	check(j.gold==200 and r.stock.fruit3==2 and j.star_coins==1,"no repeat")
 	var db=g.slots
 	var c=db.decode(db.encode(db.read(db.path(1))))
 	check(c.get_value("town","gate_pass",false),"portable")
@@ -151,6 +151,6 @@ func run():
 		g.challenge_xiaojian()
 		g.battle_engine.won=true
 		g.settle()
-		check(g.life.journal.gate_pass and g.life.journal.gold==200 and g.life.journal.star_coins==1,"old star")
+		check(g.life.journal.gate_pass and g.life.journal.gold==400 and g.life.journal.star_coins==1,"old star")
 	print("GATE ",checks," FAILED ",failures)
 	quit(1 if failures else 0)

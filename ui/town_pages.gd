@@ -195,17 +195,17 @@ const LINES={
 		"经验果今天特价，四十金币，姑娘来一颗不？",
 		["四十金币也太贵了，你这经验果是金子做的？","能先赊账吗？"],
 		["原价五十金币，经验果成本都多少了。看你这个穷酸样就卖你三十吧！","想得美，梦里啥都能赊，睡醒记得把钱送来。"],
-		"哎，你有星灵！这附近的桃桃兔净挑甜果子啃。你帮我赶走它我就给你二十金币。"],
+		"哎，你有星灵！这附近的桃桃兔净挑甜果子啃。你帮我赶走它我就给你八十金币。"],
 	2:[
 		"行啊，这么快就赶走了。",
-		["说好二十，一枚不能少。","下回还找我啊！"],
+		["说好八十，一枚不能少。","下回还找我啊！"],
 		["数两遍啦！拿着，再给你俩星灵球，别说我抠门。","行嘞，下次给你打折！"],
 		"这颗果子磕了点皮不好卖，也给你吧。研究所的小莹是倒卖星灵的，不知道她还缺不缺人手，你要缺钱的话可以问问她。"],
 	3:[
 		"今天总算发工资了！",
 		["听说你这里可以买卖星灵，你这里还缺人手吗","你手上那张是彩票吗？"],
 		["我跟你说，倒卖星灵这一行并不是什么发家致富的方法。我现在每天都寄希望于买彩票挣大钱。","没错，每天买一张，总有一天能中的。真要中了头奖，我头一件事就是把工作辞了！"],
-		"帮我把这包票纸送到「明天就发财」彩票店吧，我现在没有时间。老板签了收条带回来，四十金币归你。"],
+		"帮我把这包票纸送到「明天就发财」彩票店吧，我现在没有时间。老板签了收条带回来，一百二十金币归你。"],
 	4:[
 		"小莹让你送来的？来得正巧，店里票纸刚用见底。稍等，给你盖个章。",
 		["她以前真中过奖吗？","这纸上怎么还有个爪印？"],
@@ -247,7 +247,7 @@ func track_story():
 
 # Render only one frame of the current character in an isolated viewport.
 func character(p,n):
-	var box=ui.panel(p,29,132 if n>=0 and n!=3 else 86,245,292,"b2ddd0" if n>=0 else "ffdf98",23)
+	var box=ui.panel(p,29,132 if n>=0 else 86,245,292,"b2ddd0" if n>=0 else "ffdf98",23)
 	var vc=ui.rect(SubViewportContainer.new(),box,0,0,245,292)
 	var vp=SubViewport.new()
 	vp.size=Vector2i(245,292)
@@ -278,13 +278,31 @@ func xiaojian_talk():
 	var badge_box=ui.panel(p,308,218,562,116,"f2ead6",18,"dcd0b0",2)
 	ui.portrait(badge_box,15,12,8,98)
 	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.18）",124,14,420,30,19,INK,true,0)
-	ui.label(badge_box,"剑系  ·  特性：剑心澄明（暴击率 +10%）",124,46,420,26,15,TEAL,true,0)
+	ui.label(badge_box,"剑系  ·  特性：剑心澄明（易伤穿盾，破盾增强）",124,46,420,26,15,TEAL,true,0)
 	ui.label(badge_box,"专属技：苍羽剑舞（二连击 · 易伤 2 轮）",124,74,420,26,15,"8c4e18",false,0)
 	if data.gate_pass:
 		ui.button(p,"考核已通过",588,354,270,56,close,TEAL,PAPER,19).disabled=true
 	else:
 		ui.button(p,"挑战小剑",588,354,270,56,g.challenge_xiaojian,GOLD,INK,19)
 	ui.button(p,"返回小镇",308,354,220,56,close,"e6efeb",INK,18)
+
+func album_reward():
+	if data.album_paid or g.album_count()!=g.WILD_IDS.size(): return
+	if not g.claim_album():
+		conversation(3)
+		g.info("奖励未保存，请稍后再试。",4.)
+		return
+	g.chime(1047)
+	var p=page(650,386)
+	ui.label(p,"点亮图鉴  ·  全镇到齐",30,18,444,48,24,TEAL,true,0)
+	for i in 2:
+		var key=["star","gold"][i]
+		var card=ui.panel(p,155+180*i,88,160,156,"f5e9ce",18)
+		Icons.put(ui,card,key,32,6,96)
+		var amount=ui.panel(card,19,105,122,38,NAVY,18)
+		ui.label(amount,"+%d"%data.ALBUM_PRIZE[key],0,0,122,38,21,PAPER,true)
+	ui.label(p,"小奇数了三遍，这回可算没把自己也算进去。",20,250,610,40,17,TEAL,true)
+	ui.button(p,"收下",222,304,206,56,close,GOLD,INK,19)
 
 func conversation(n,step=0,choice=0):
 	if n==2 and story.stage>=story.LAB:
@@ -297,6 +315,20 @@ func conversation(n,step=0,choice=0):
 	ui.label(p,who.spot+"   /   "+["研究所打工人","商店老板","钟楼守钟人","小镇消息通","药店老板","彩票店老板"][n],34,18,690,48,22,TEAL,true,0)
 	character(p,-1 if step==1 else n)
 	var text=who.line
+	if n==3:
+		var count=g.album_count()
+		var total=g.WILD_IDS.size()
+		var prize=data.ALBUM_PRIZE
+		if data.album_paid:
+			text="你那本图鉴我翻了三遍。下回谁再问我镇上有啥，我可算不用瞎编了！"
+		elif count==total:
+			text="嚯，真让你集齐了！说好的%d星币、%d金币，拿好。回头请我吃碗面就行。"%[prize.star,prize.gold]
+			ui.button(p,"领取图鉴奖励",588,310,270,60,album_reward,GOLD,INK,19)
+		elif count==0:
+			text="镇上有%d种野生星灵。打到残血，留两点星能扔球，别一激动给打趴了！集齐了来找我，%d星币、%d金币。"%[total,prize.star,prize.gold]
+		else:
+			text="点亮%d种了？还差%d种。可别抱九只桃桃兔来啊，我数的是种类，又不是开兔场。"%[count,total-count]
+		ui.button(p,"查看图鉴",29,75,245,50,ui.open_album,TEAL,PAPER,18)
 	if active:
 		var lines=LINES[s]
 		text=lines[step] if step!=2 else lines[2][choice]

@@ -16,18 +16,22 @@ static func show(ui):
 	disk.scale=Vector2.ONE*.4
 	disk.create_tween().tween_property(disk,"scale",Vector2.ONE,.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var name=ui.pet_name(g.opponent)
-	var subtitle="对手  ·  "+name
+	var subtitle="对手  ·  "+name if not g.battle_book else "精英奖励  ·  "+g.growth.item_name(g.battle_book)
 	if not pet.is_empty():
 		subtitle="%s   %s   Lv.%d   ·   %s"%[name,D.QUALITY[pet.q],pet.level,"已入队" if pet.uid in g.growth.team else "已送到仓库"]
+		if g.album_new: subtitle+="  ·  图鉴 %d/%d"%[g.album_count(),g.WILD_IDS.size()]
 		if gold: g.chime(1568)
 	ui.label(head,"战斗胜利" if pet.is_empty() else "收服成功",124,9,390,48,32,"ffdc7a",true,0)
-	ui.label(head,subtitle,125,56,418,34,17,"daf5ec",true,0)
+	if g.battle_book: Icons.put(ui,head,"book"+str(D.MOVES[g.battle_book][1]+1),121,52,42)
+	ui.label(head,subtitle,169 if g.battle_book else 125,56,375 if g.battle_book else 418,34,17,"daf5ec",true,0)
 	var purse=ui.panel(head,553,20,150,64,"102f44",32,"eebd59",2)
 	Icons.put(ui,purse,"gold",9,5,54)
 	ui.label(purse,"+%d"%g.battle_coins,65,0,74,64,26,"ffe195",true,0)
 	for i in g.battle_rewards.size():
 		reward_row(ui,page,g.battle_rewards[i],i)
-	ui.label(page,"升级只补生命上限增加的部分",41,h-81,370,56,18,ui.MINT,true,0)
+	if g.training.pending_uid():
+		ui.button(page,"领悟新技能",38,h-82,244,57,g.training.learn_after_battle,"ffdb78",ui.INK,20)
+	else: ui.label(page,"升级只补生命上限增加的部分",41,h-81,370,56,18,ui.MINT,true,0)
 	ui.button(page,"返回探索",474,h-82,251,57,g.return_home,ui.MINT,ui.WHITE,20)
 
 static func reward_row(ui,page,r,i,fruit=false):

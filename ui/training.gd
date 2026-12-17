@@ -44,6 +44,58 @@ func nav(p,total,index,callback):
 	ui.label(p,"%d / %d"%[index+1,n],452,490,76,45,16,INK,true)
 	ui.button(p,"下一页",528,490,113,45,callback.bind(index+1),SOFT,INK,16).disabled=index+1>=n
 
+func pending_uid():
+	for id in r.pets:
+		if r.pending(r.pets[id]): return id
+	return 0
+
+func open_choice(uid):
+	if uid not in r.pets or not r.pending(r.pets[uid]): return
+	selected=uid
+	section="team"
+	var pet=r.pets[uid]
+	var group=pet.choices[0]
+	var p=frame("技能领悟  ·  "+D.SPEC[pet.kind][0],roster)
+	ui.label(p,"Lv.%d    选择一招学会，返回可稍后再选"%group.node,36,86,908,44,20,TEAL,true)
+	var x=490-group.cards.size()*150
+	for key in group.cards:
+		var m=D.MOVES[key]
+		var card=ui.button(p,"",x+9,156,282,340,confirm_skill.bind(uid,group.node,key),"f1ebd9",INK,18)
+		var face=ui.rect(TextureRect.new(),card,101,30,80,80)
+		face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		face.texture=ui.SkillIcons.texture(key)
+		ui.label(card,m[0],8,117,266,40,23,INK,true)
+		ui.label(card,"%s  ·  %d能  ·  %s"%[D.RARITY[m[1]],m[2],D.limit(key)],6,159,270,33,16,TEAL,true)
+		pages.paragraph(card,m[5],24,199,234,76,17).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		ui.label(card,"学会这招",22,278,238,44,19,"996119",true)
+		x+=300
+
+func confirm_skill(uid,node,key):
+	if uid not in r.pets: return
+	var a=r.pets[uid]
+	if not r.pending(a) or a.choices[0].node!=node: return
+	var backup=a.duplicate(true)
+	if not r.choose(a,key): return
+	if not g.save_game():
+		r.pets[uid]=backup
+		note="未保存，请重试"
+		open_choice(uid)
+		return
+	g.chime(988)
+	note="已学会"+D.MOVES[key][0]+("，请手动装备" if key not in a.slots else "，已装备")
+	if r.pending(a): open_choice(uid)
+	else: detail(a.known.find(key)/10)
+
+func learn_after_battle():
+	var uid=pending_uid()
+	g.return_home()
+	if g.mode=="island" and uid: open_choice(uid)
+
+func elite_challenge():
+	if r.wins<3 or g.life.rooms.index: return
+	pages.close()
+	g.start_duel([8,11,12,13][r.rotation%4],false,false,true)
+
 func roster():
 	section="team"
 	list_pets(0)
@@ -85,11 +137,15 @@ func list_pets(index):
 			ui.label(card,"已满血" if a.hp==stats.hp else ("已倒下" if not a.hp else "受伤"),335,39,100,28,16,TEAL if a.hp==stats.hp else "b4542e",true)
 			continue
 		var text={"team":"管理","lab":"查看","use":"使用"}[section]
+		if section!="use" and r.pending(a): text="领悟 · %d"%a.choices.size()
 		ui.button(card,text,302,40,137,48,select_pet.bind(id),TEAL,PAPER,15)
 	nav(p,ids.size(),offset,list_pets)
 	if section=="clinic":
 		var hurt=r.needs_treatment()
 		ui.button(p,"全部治疗  %d 金币"%r.CLINIC_PRICE if hurt else "全部已满血",690,489,250,48,heal_all,TEAL,PAPER,18).disabled=not hurt
+	if section=="team" and not g.life.rooms.index:
+		var elite=[8,11,12,13][r.rotation%4]
+		ui.button(p,"精英 · "+D.SPEC[elite][0] if r.wins>=3 else "胜3场解锁精英",36,490,195,45,elite_challenge,TEAL,PAPER,16).disabled=r.wins<3
 	if section=="team": ui.button(p,"道具",781,490,158,45,inventory,GOLD,INK,16)
 
 func heal_all():
@@ -115,6 +171,7 @@ func select_pet(id):
 		save(r.use(a,item))
 		if r.stock.get(item,0)>0: list_pets(offset)
 		else: inventory()
+	elif r.pending(a): open_choice(id)
 	else: detail(0)
 
 func feed_fruit(a):
@@ -138,7 +195,7 @@ func feed_fruit(a):
 	g.chime(659)
 	var tw=preload("res://ui/victory.gd").reward_row(ui,p,reward,0,true)
 	var status=ui.label(p,"正在吸收经验…",35,274,350,54,17,TEAL,true,0)
-	ui.button(p,"回到背包",415,274,145,54,inventory,SOFT,INK,17)
+	ui.button(p,"选择技能" if r.pending(a) else "回到背包",415,274,145,54,open_choice.bind(a.uid) if r.pending(a) else inventory,SOFT,INK,17)
 	var more=ui.button(p,"再吃一个",571,274,152,54,repeat_fruit.bind(a.uid),GOLD,INK,17)
 	more.disabled=true
 	more.visible=r.stock[item]>0
@@ -164,9 +221,6 @@ func detail(page_no=-1):
 	pages.paragraph(p,s.passive_desc,35,293,199,60,14,TEAL).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	ui.label(p,"生命  %d / %d     经验  %d / %d     攻 %d   防 %d   暴击 %.1f%%   闪避 %.1f%%"%[a.hp,s.hp,a.xp,D.need(a.level),s.atk,s.def,s.crit,s.dodge],244,81,716,40,16,INK,true,0)
 	ui.label(p,"已装备 %d / 4    点已装备技能卸下，再点其他技能装上。未领悟 %d 次"%[a.slots.size(),a.miss.size()],244,121,710,32,15,TEAL,true,0)
-	var sim=g.battle_engine
-	var unit=sim.unit(a.kind,a.level,"player",[])
-	var neutral={"statuses":{},"shield":0,"hp":s.max_hp}
 	for i in 10:
 		var index=skill_page*10+i
 		if index>=a.known.size(): break
@@ -174,20 +228,19 @@ func detail(page_no=-1):
 		var m=D.MOVES[key]
 		var on=key in a.slots
 		var sk=D.skill(key,s.type)
-		var dmg=sim.damage(unit,neutral,sk)
-		var line=sim.preview_text(unit,neutral,sk)
-		if sk.effect=="drain": line="伤害%d  ·  吸血30%%"%dmg
-		if sk.effect=="heal": line="净化  ·  回复%d"%ceili(s.max_hp*.24)
+		var line=sk.desc
 		var caption=("%d · "%(a.slots.find(key)+1) if on else "")+m[0]+"  "+D.RARITY[m[1]]+"  %d能"%sk.cost
+		if key in D.CD: caption+="  冷却%d"%D.CD[key]
+		elif key in D.ONCE: caption+="  限1"
 		var btn=ui.button(p,"",242+i%2*352,159+(i/2)*63,341,56,toggle.bind(key),TEAL if on else SOFT,PAPER if on else INK,15)
 		var icon=ui.rect(TextureRect.new(),btn,12,7,42,42)
 		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		icon.texture=ui.SkillIcons.texture(key)
-		ui.label(btn,caption,59,2,270,27,16,PAPER if on else INK,true,0)
-		ui.label(btn,line,59,28,270,25,14,PAPER if on else INK,false,0)
+		ui.label(btn,caption,59,2,270,27,15,PAPER if on else INK,true,0)
+		ui.label(btn,line,59,28,273,25,12 if line.length()>19 else 14,PAPER if on else INK,false,0)
 	if a.known.size()>10:
-		ui.button(p,"上一页",445,481,122,45,detail.bind(0),SOFT,INK,16).disabled=skill_page==0
-		ui.button(p,"下一页",600,481,122,45,detail.bind(1),SOFT,INK,16).disabled=skill_page==1
+		ui.button(p,"上一页",445,481,122,45,detail.bind(skill_page-1),SOFT,INK,16).disabled=skill_page==0
+		ui.button(p,"下一页",600,481,122,45,detail.bind(skill_page+1),SOFT,INK,16).disabled=(skill_page+1)*10>=a.known.size()
 	if section=="lab":
 		ui.button(p,"补习  60 金币",36,370,182,50,change.bind("learn"),TEAL,PAPER,16).disabled=a.miss.is_empty()
 		ui.button(p,"送交研究所",36,438,182,50,confirm_release,GOLD,INK,16).disabled=a.locked or selected in r.team or a.kind==0
@@ -198,6 +251,7 @@ func detail(page_no=-1):
 
 func toggle(key):
 	var a=r.pets[selected]
+	if key not in a.known: return
 	if key in a.slots: a.slots.erase(key)
 	elif a.slots.size()<4: a.slots.append(key)
 	else:
@@ -228,7 +282,8 @@ func change(action):
 		g.chosen=r.captain().kind
 		g.new_buddy()
 	save(msg)
-	detail()
+	if action=="learn" and r.pending(a): open_choice(selected)
+	else: detail()
 
 func confirm_release():
 	var a=r.pets[selected]
@@ -260,7 +315,7 @@ func items(shop_mode,index,feedback={}):
 	if shop_mode:
 		ui.button(p,"服饰",578,72,155,42,winter.catalog.bind(false),TEAL,PAPER,17)
 		ui.button(p,"星币兑换",747,72,183,42,winter.exchange_page,GOLD,INK,17)
-	ui.label(p,"稀有书随野外胜利轮换。每件商品按次购买。" if shop_mode else "点经验果或技能书后选择星灵。药水和球只能在野外战斗中使用。",34,73,900,40,16,TEAL,true,0)
+	ui.label(p,"稀有书每胜一场轮换。" if shop_mode else "点经验果或技能书后选择星灵。药水和球只能在野外战斗中使用。",34,73,900,40,16,TEAL,true,0)
 	for i in 6:
 		var j=index*6+i
 		if j>=keys.size(): break
@@ -378,14 +433,14 @@ func battle_menu(kind):
 		for i in 6:
 			var sk=b.player.skills[i]
 			if not sk.key: continue
-			var limit="每场一次" if sk.key in D.ONCE else ("可重复" if i<2 else "每轮一次")
-			ui.label(p,"%s  ·  %d 能  ·  %s    %s    %s"%[sk.name,sk.cost,limit,b.preview_text(b.player,b.enemy,sk),sk.desc],30,75+i*38,736,36,16,INK,true,0)
+			var limit=D.limit(sk.key)
+			ui.label(p,"%s  ·  %d 能  ·  %s     %s"%[sk.name,b.cost_of(sk),limit,sk.desc],30,75+i*38,736,36,16,INK,true,0)
 		ui.label(p,"我方 · "+b.player.passive_name+"  "+b.player.passive_desc,30,302,735,32,15,TEAL,true,0)
 		ui.label(p,"对手 · "+b.enemy.passive_name+"  "+b.enemy.passive_desc,30,336,720,33,15,TEAL,true,0)
 		for i in 2:
 			var u=b.player if i==0 else b.enemy
 			ui.label(p,"%s  攻%d 防%d  暴击 %.1f%%  闪避 %.1f%%"%[u.name,u.atk,u.def,u.crit if not b.tutorial else 0.,u.dodge if not b.tutorial else 0.],30+i*361,382,355,30,15,INK,true,0)
-		ui.label(p,"普通命中数值，格挡先扣。每轮星能上限 5，暴击 ×1.5（琉璃狐异能 ×1.85）。",30,448,507,40,15,INK,false,0)
+		ui.label(p,"格挡先扣。星能上限5。属性优势伤害+8%。",30,448,507,40,15,INK,false,0)
 		ui.button(p,"状态说明",566,448,188,44,status_help,TEAL,PAPER,16)
 		return
 	if kind=="swap":
@@ -395,7 +450,7 @@ func battle_menu(kind):
 			ui.portrait(p,u.id,42,84+91*i,78)
 			ui.label(p,"%s #%d  Lv.%d  生命 %d/%d"%[u.name,id,u.level,u.hp,u.max_hp],135,91+i*91,452,58,18,INK,true,0)
 			ui.button(p,"出战中" if b.active==id else "换上",601,92+i*91,150,55,g.switch_pet.bind(id),GOLD,INK).disabled=not b.can_switch(id)
-		ui.label(p,"每轮主动换宠限一次，消耗 1 星能。倒下后可免费换宠。",24,370,744,44,16,TEAL,true)
+		ui.label(p,"主动换宠耗1能，每轮一次。后台保留状态，冷却继续。",24,370,744,44,16,TEAL,true)
 		return
 	var keys=["ball1","ball2","ball3"] if kind=="ball" else ["hp1","hp2","hp3","en1","en2","en3"]
 	for i in keys.size():

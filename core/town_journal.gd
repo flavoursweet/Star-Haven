@@ -23,6 +23,8 @@ const VISITORS = [
 
 var winter=preload("res://core/winter.gd").new()
 var gold:int = 0
+const ALBUM_PRIZE={"star":3,"gold":600}
+var album_paid=false
 var gate_pass=false
 var star_coins:int = 0
 var seen = []
@@ -31,6 +33,7 @@ var companion = -1
 var melody = false
 
 func restore(cfg):
+	album_paid=cfg.get_value("town","album_paid",false)==true
 	gate_pass=cfg.get_value("town","gate_pass",false)==true
 	winter.restore(cfg.get_value("town","winter",{}))
 	gold = maxi(0, int(cfg.get_value("economy", "gold", 0)))
@@ -47,6 +50,7 @@ func restore(cfg):
 	melody=cfg.get_value("town","melody",false)==true
 
 func store_in(cfg):
+	cfg.set_value("town","album_paid",album_paid)
 	cfg.set_value("town","gate_pass",gate_pass)
 	cfg.set_value("town","winter",winter.snapshot())
 	cfg.set_value("economy", "gold", gold)

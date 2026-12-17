@@ -71,29 +71,55 @@ func learn(p,key):
 	p.known.append(key)
 	if p.slots.size()<4: p.slots.append(key)
 
+func pending(p):
+	return p.get("choices",[])
+
+func reserved(p,key):
+	for group in pending(p):
+		if key in group.cards: return true
+	return false
+
 func roll(p,node,lesson=false):
-	var weights=WEIGHTS[p.q]
-	var total=0
-	var buckets=[[],[],[],[],[]]
-	for key in D.pool(p.kind):
-		if key not in p.known: buckets[D.MOVES[key][1]].append(key)
-	for i in 5:
-		if not buckets[i].is_empty(): total+=weights[i]
-	if total==0: return "技能池已学完"
-	if not lesson and p.streak<2 and not (node==2 and p.kind==0) and rng.randi_range(1,100)<=[35,20,5][p.q]:
-		p.miss.append(node)
+	var pool=D.pool(p.kind).filter(func(k): return k not in p.known and not reserved(p,k))
+	if pool.is_empty(): return "技能池已学完"
+	if not lesson and p.streak<1 and rng.randi_range(1,100)<=[25,10,0][p.q]:
 		p.streak+=1
+		p.miss.append(node)
 		return "未领悟，可补习"
-	var r=rng.randi_range(1,total)
-	for i in 5:
-		if buckets[i].is_empty(): continue
-		r-=weights[i]
-		if r<=0:
-			var key=buckets[i][rng.randi_range(0,buckets[i].size()-1)]
-			learn(p,key)
-			if not lesson: p.streak=0
-			return D.MOVES[key][0]
-	return ""
+	var cards=[]
+	for i in mini(3,pool.size()):
+		var buckets=[[],[],[],[],[]]
+		for key in pool: buckets[D.MOVES[key][1]].append(key)
+		var total=0
+		for j in 5:
+			if buckets[j]: total+=WEIGHTS[p.q][j]
+		var draw=rng.randi_range(1,total)
+		for j in 5:
+			if buckets[j].is_empty(): continue
+			draw-=WEIGHTS[p.q][j]
+			if draw<=0:
+				var key=buckets[j][rng.randi_range(0,buckets[j].size()-1)]
+				cards.append(key)
+				pool.erase(key)
+				break
+	p.streak=0
+	if not p.has("choices"): p.choices=[]
+	p.choices.append({"node":node,"cards":cards})
+	return "有新技能待选"
+
+func choose(p,key):
+	if pending(p).is_empty() or key not in p.choices[0].cards or key in p.known: return false
+	p.choices.pop_front()
+	learn(p,key)
+	return true
+
+func reward_book(index,elite=false):
+	var list=[]
+	for key in D.pool(captain().kind):
+		if D.MOVES[key][1]>=(2 if elite else 1) and key not in captain().known and not reserved(captain(),key) and stock.get(key,0)==0: list.append(key)
+	var key=list[index%list.size()] if list else ("reset" if elite else "compress")
+	stock[key]=stock.get(key,0)+1
+	return key
 
 func gain(p,amount):
 	var before=p.level
@@ -111,7 +137,7 @@ func gain(p,amount):
 
 func price(key):
 	if key in ITEMS: return ITEMS[key][1]
-	return [100,250,600,0,0][D.MOVES[key][1]]
+	return [100,150,220,300,400][D.MOVES[key][1]]
 
 func item_name(key):
 	return ITEMS[key][0] if key in ITEMS else "技能书 · "+D.MOVES[key][0]
@@ -120,10 +146,10 @@ func offers():
 	var result=ITEMS.keys()
 	var rare=[]
 	for key in D.MOVES:
-		if key in ["bud","sword_plume"]: continue
+		if D.SPEC.values().any(func(row): return row[5]==key): continue
 		var rarity=D.MOVES[key][1]
 		if rarity in [0,1]: result.append(key)
-		if rarity==2: rare.append(key)
+		if rarity>=2: rare.append(key)
 	result.append(rare[rotation%rare.size()])
 	return result
 
@@ -139,6 +165,7 @@ func use(p,key):
 		stock[key]-=1
 		return "经验 +%d  "%ITEMS[key][2]+gain(p,ITEMS[key][2])
 	if key not in D.pool(p.kind): return "这只星灵不能学习"
+	if reserved(p,key): return "请先完成技能领悟"
 	if key in p.known: return "已经学会了"
 	stock[key]-=1
 	learn(p,key)

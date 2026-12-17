@@ -16,7 +16,7 @@ const BgmMgrCls=preload("res://core/bgm_manager.gd")
 
 const WINDBELL_ORIGIN=Vector3(-145.0,14.0,255.0)
 const SPAWNS=[Vector3.ZERO,Vector3(-1.44,0,4.28),Vector3(-14.1,0,14.87),Vector3(13,0,3)]
-const WILD_IDS=[1,2,3,8,9,10,11,12,13]
+const WILD_IDS=preload("res://core/battle_data.gd").WILD_IDS
 const EXTRA_SPAWNS={
 	8: Vector3(-12.5,0.0,-13.5),
 	9: Vector3(-16.1,0.24,9.6),
@@ -49,6 +49,8 @@ var retreated=false
 var payout=""
 var battle_rewards=[]
 var battle_coins=0
+var battle_book=""
+var album_new=false
 var caught_pet={}
 var story=preload("res://core/story6.gd").new()
 var battle_engine=BattleEngineCls.new()
@@ -391,9 +393,12 @@ func restore():
 	var stored=c.get_value("island","friends",[])
 	if stored is Array:
 		for k in stored:
-			if k is int and k in [1,2,3,8,9,10,11,12,13] and k not in friends: friends.append(k)
+			if k is int and k in WILD_IDS and k not in friends: friends.append(k)
 	var selected=c.get_value("island","active",0)
 	growth.restore(c,friends,selected)
+	# Some older slots recorded ownership only in the roster.
+	for pet in growth.pets.values():
+		if pet.kind in WILD_IDS and pet.kind not in friends: friends.append(pet.kind)
 	chosen=growth.captain().kind
 	sound_on=c.get_value("island","sound",true)==true
 	var saved_tier=c.get_value("display","quality",quality.get_default_tier())
@@ -403,8 +408,28 @@ func restore():
 	if exp_arr is Array: saved_explore=exp_arr
 
 
-func save_game():
-	if ui and ui.quest: ui.tasks.refresh(self)
+func album_count():
+	var total=0
+	for k in WILD_IDS:
+		if k in friends: total+=1
+	return total
+
+func claim_album():
+	var j=life.journal
+	if j.album_paid or album_count()!=WILD_IDS.size(): return false
+	j.album_paid=true
+	j.gold+=j.ALBUM_PRIZE.gold
+	j.star_coins+=j.ALBUM_PRIZE.star
+	if save_game(false):
+		ui.tasks.refresh(self)
+		return true
+	j.album_paid=false
+	j.gold-=j.ALBUM_PRIZE.gold
+	j.star_coins-=j.ALBUM_PRIZE.star
+	return false
+
+func save_game(refresh_tasks=true):
+	if refresh_tasks and ui and ui.quest: ui.tasks.refresh(self)
 	if legacy_backup_pending:
 		var backup="user://friends_before_growth.cfg"
 		if not FileAccess.file_exists(backup) and DirAccess.copy_absolute(save_path,backup)!=OK:
@@ -1359,7 +1384,8 @@ func _collect_explore_id(id:String):
 		chime(1047 if pt["kind"]=="chest" else 880)
 		var coins=60 if pt.kind=="chest" else 20
 		life.journal.gold+=coins
-		info("%s   ·   金币 +%d"%[pt.title,coins],3.2)
+		var book="  "+growth.item_name(growth.reward_book(explore.get_collected_count())) if pt.kind=="chest" else ""
+		info("%s   ·   金币 +%d%s"%[pt.title,coins,book],3.2)
 		ui.refresh_explore(explore.get_collected_count(),explore.get_total_count())
 		save_game()
 
@@ -1686,17 +1712,18 @@ func finish_opening_duel():
 	_heal_team_full()
 	return_home()
 	save_game()
-	info("回到风铃小镇啦！先四处逛逛攒金币、收服伙伴，变强后再挑战王城！",4.5)
+	ui.tasks.events.append(["接到任务","点亮图鉴"])
+	info("小奇捎来口信，集齐镇上的星灵有重奖！去南门找他聊聊。",5.0)
 
 
-func start_duel(k,trial=false,challenge=false):
-	if mode!="island" or (not trial and not challenge and not growth.available(k)): return
+func start_duel(k,trial=false,challenge=false,elite=false):
+	if mode!="island" or (not trial and not challenge and not elite and not growth.available(k)): return
 	if challenge and (k!=15 or life.journal.gate_pass): return
 	gate_rewards={}
 	gate_saved=true
 	retreated=false
 	ui.battle_log.clear()
-	battle_engine.begin(growth,k,trial,challenge)
+	battle_engine.begin(growth,k,trial,challenge,elite)
 	if battle_engine.player.hp<=0:
 		info("伙伴们都需要休息，去爪印诊所找药店老板。")
 		return
@@ -1976,14 +2003,16 @@ func persist_hp():
 func settle():
 	battle_rewards.clear()
 	battle_coins=0
+	battle_book=""
 	caught_pet={}
+	album_new=false
 	var b=battle_engine
 	if gate_challenge:
 		var j=life.journal
 		if b.won and not j.gate_pass:
 			j.gate_pass=true
 			if j.winter.defeat_boss(j): gate_rewards["star"]=1
-			gate_rewards["gold"]=100
+			gate_rewards["gold"]=200
 			gate_rewards["fruit3"]=2
 			j.gold+=gate_rewards.gold
 			growth.stock.fruit3=growth.stock.get("fruit3",0)+gate_rewards.fruit3
@@ -2020,15 +2049,19 @@ func settle():
 		if b.captured:
 			var pet=growth.capture(opponent,b.enemy.level)
 			caught_pet=pet
-			if opponent not in friends: friends.append(opponent)
+			if opponent in WILD_IDS and opponent not in friends:
+				friends.append(opponent)
+				album_new=true
 			logs.push_front("%s · Lv.%d · #%d  %s"%[growth.D.QUALITY[pet.q],pet.level,pet.uid,"已入队" if pet.uid in growth.team else "已送到仓库"])
 		growth.wins+=1
 		growth.rotation+=1
-		growth.reroll(opponent,20)
+		if b.elite: battle_book=growth.reward_book(growth.rotation,true)
+		else: growth.reroll(opponent,20)
 		var coins=clampi(2+ceili(b.enemy.level*.4),3,8)
+		if b.elite: coins+=8
 		battle_coins=coins
 		life.journal.gold+=coins
-		var task=story.wild_win(opponent)
+		var task=story.wild_win(opponent) if not b.elite else "  "+growth.item_name(battle_book)
 		logs.append("金币 +%d%s"%[coins,task])
 		payout="\n".join(logs)
 	elif b.party.values().all(func(u): return u.hp<=0):
@@ -2091,7 +2124,7 @@ func _play_settlement_sequence(won:bool, full:bool, fresh:bool, my_seq:int):
 func retry():
 	if busy: return
 	return_home()
-	start_duel(opponent)
+	start_duel(opponent,false,false,battle_engine.elite)
 
 
 func take_friend():
