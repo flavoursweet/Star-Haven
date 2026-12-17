@@ -30,7 +30,7 @@ func save(msg):
 func frame(title,back):
 	var p=pages.page(980,604)
 	ui.label(p,title,34,16,405,54,26,INK,true,0)
-	ui.label(p,"金币  %d"%r.journal.gold,468,22,172,44,18,"a05719",true)
+	ui.label(p,"金币  %d"%r.journal.gold,468,22,172,44,18,"a05719",true).name="Balance"
 	if back.is_valid(): ui.button(p,"上一级",716,22,115,44,back,SOFT,INK,16)
 	ui.label(p,note,36,545,903,39,16,TEAL,true,0)
 	note=""
@@ -59,7 +59,7 @@ func service(npc):
 			var dest=r.shift
 			pages.close()
 			if g.mode=="room": g.life.rooms.leave()
-			g.info("小翔：顺路帮我去看看「"+g.art.STOPS[dest][0]+"」，自己走过去就能领 35 金币！",3.6)
+			g.info("小翔：顺路去「"+g.art.STOPS[dest][0]+"」看看呗。",2.6)
 		3:
 			section="clinic"
 			list_pets(0)
@@ -71,7 +71,7 @@ func list_pets(index):
 	offset=clampi(index,0,(ids.size()-1)/6)
 	var p=frame({"team":"星灵仓库","clinic":"爪印诊所","lab":"星灵研究所","use":"选择使用对象"}[section],inventory if section=="use" else Callable())
 	if section=="team": ui.button(p,"星灵图鉴",716,22,115,44,g.ui.collection.bind(1,0),TEAL,PAPER,16)
-	var tips={"team":"前三个队伍位置可出战。点管理调整技能、携带和锁定。","clinic":"每缺 5 生命收 1 金币，不足 5 点按 1 金币算。钱不够可救济到半血。","lab":"补习每次 60 金币。送研只能选择未锁定的仓库星灵，送出后无法找回。","use":r.item_name(item) if item!="" else ""}
+	var tips={"team":"前三个队伍位置可出战。点管理调整技能、携带和锁定。","clinic":"花 5 金币让队伍和仓库里的全部星灵回满生命，倒下的星灵也能恢复。","lab":"补习每次 60 金币。送研只能选择未锁定的仓库星灵，送出后无法找回。","use":r.item_name(item) if item!="" else ""}
 	ui.label(p,tips[section],36,73,906,38,16,TEAL,true,0)
 	for i in 6:
 		var j=offset*6+i
@@ -87,22 +87,76 @@ func list_pets(index):
 		ui.label(card,"%s  #%d   %s"%[stats.name,id,pos],178,7,258,32,18,INK,true,0)
 		ui.label(card,"%s  %s"%[D.QUALITY[a.q],"锁定" if a.locked else ""],98,39,146,26,15,COLORS[a.q],true,0)
 		ui.label(card,"生命 %d / %d  ·  经验 %d / %d"%[a.hp,stats.hp,a.xp,D.need(a.level)],98,68,259,30,14,INK,false,0)
-		var text={"team":"管理","lab":"查看","clinic":"治疗 %d 金"%r.fee(a),"use":"使用"}[section]
+		if section=="clinic":
+			ui.label(card,"已满血" if a.hp==stats.hp else ("已倒下" if not a.hp else "受伤"),335,39,100,28,16,TEAL if a.hp==stats.hp else "b4542e",true)
+			continue
+		var text={"team":"管理","lab":"查看","use":"使用"}[section]
 		ui.button(card,text,302,40,137,48,select_pet.bind(id),TEAL,PAPER,15)
 	nav(p,ids.size(),offset,list_pets)
+	if section=="clinic":
+		var hurt=r.needs_treatment()
+		ui.button(p,"全部治疗  %d 金币"%r.CLINIC_PRICE if hurt else "全部已满血",690,489,250,48,heal_all,TEAL,PAPER,18).disabled=not hurt
 	if section=="team": ui.button(p,"道具",781,490,158,45,inventory,GOLD,INK,16)
+
+func heal_all():
+	if section!="clinic" or g.mode!="town_page": return
+	var before=r.journal.gold
+	var msg=r.treat_all()
+	if before!=r.journal.gold:
+		save(msg)
+		g.chime(988)
+	else:
+		note=msg
+		g.chime(330)
+	list_pets(offset)
 
 func select_pet(id):
 	selected=id
 	var a=r.pets[id]
-	if section=="clinic":
-		save(r.treat(a))
-		list_pets(offset)
-	elif section=="use":
+	if section=="clinic": return
+	if section=="use":
+		if item.begins_with("fruit") and r.stock.get(item,0)>0:
+			feed_fruit(a)
+			return
 		save(r.use(a,item))
 		if r.stock.get(item,0)>0: list_pets(offset)
 		else: inventory()
 	else: detail(0)
+
+func feed_fruit(a):
+	var before=a.known.size()
+	var reward={"kind":a.kind,"xp":a.xp,"level":a.level,"gain":r.ITEMS[item][2],"skill":"","note":""}
+	var result=r.use(a,item)
+	var saved=g.save_game()
+	section="fruit_result"
+	reward.hp=a.hp
+	reward.max_hp=D.get_pet(a.kind,a.level).hp
+	if a.known.size()>before: reward.skill=a.known.back()
+	reward.note=result.get_slice("  ",1)
+	var p=pages.page(754,359)
+	var icon=Icons.put(ui,p,item,30,25,88)
+	icon.pivot_offset=Vector2(44,44)
+	icon.scale=Vector2.ONE*.3
+	icon.create_tween().tween_property(icon,"scale",Vector2.ONE,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ui.label(p,"使用"+r.item_name(item),135,28,440,45,25,TEAL,true,0)
+	ui.label(p,"剩余 %d 个"%r.stock[item] if saved else "存档失败，请检查可用空间",136,74,430,32,16,INK,true,0)
+	g.chime(659)
+	var tw=preload("res://ui/victory.gd").reward_row(ui,p,reward,0,true)
+	var status=ui.label(p,"正在吸收经验…",35,274,350,54,17,TEAL,true,0)
+	ui.button(p,"回到背包",415,274,145,54,inventory,SOFT,INK,17)
+	var more=ui.button(p,"再吃一个",571,274,152,54,repeat_fruit.bind(a.uid),GOLD,INK,17)
+	more.disabled=true
+	more.visible=r.stock[item]>0
+	tw.tween_callback(func():
+		if not p.is_visible_in_tree() or section!="fruit_result": return
+		status.text="升级成功，生命已回满" if a.level>reward.level else "再获得 %d 经验即可升级"%(D.need(a.level)-a.xp)
+		more.disabled=false
+	)
+
+func repeat_fruit(uid):
+	if section!="fruit_result" or r.stock.get(item,0)<1: return
+	section="use"
+	select_pet(uid)
 
 var skill_page=0
 func detail(page_no=-1):
@@ -194,12 +248,13 @@ func send_pet():
 	list_pets(offset)
 
 func inventory():
+	section="inventory"
 	items(false,0)
 
 func shop(index):
 	items(true,index)
 
-func items(shop_mode,index):
+func items(shop_mode,index,feedback={}):
 	var keys=[]
 	if shop_mode: keys=r.offers()
 	else:
@@ -227,11 +282,13 @@ func items(shop_mode,index):
 			if key.begins_with("ball"): desc="捕获倍率 ×"+str(value)
 			elif key.begins_with("fruit"): desc="经验 +"+str(value)
 			else: desc=("生命 +" if key.begins_with("hp") else "星能 +")+str(value)
-		Icons.put(ui,card,("book"+str(D.MOVES[key][1]+1)) if book else key,8,19,70)
+		var icon=Icons.put(ui,card,("book"+str(D.MOVES[key][1]+1)) if book else key,8,19,70)
 		ui.label(card,r.item_name(key)+"  ×"+str(r.stock.get(key,0)),82,10,217,34,16,INK,true,0)
 		pages.paragraph(card,desc,82,42,211,58,14,TEAL)
 		if shop_mode:
 			ui.button(card,"%d 金币"%r.price(key),300,26,130,52,buy.bind(key,index),GOLD,INK,16)
+			if key==feedback.get("key"):
+				purchase_fx(p,card,icon,feedback)
 		else:
 			var usable=book or key.begins_with("fruit")
 			ui.button(card,"使用" if usable else "战斗用",300,26,130,52,choose_item.bind(key),TEAL,PAPER,16).disabled=not usable
@@ -242,8 +299,60 @@ func inventory_page(index):
 	items(false,index)
 
 func buy(key,index):
-	save(r.buy(key))
-	shop(index)
+	var before=r.journal.gold
+	var message=r.buy(key)
+	var spent=before-r.journal.gold
+	if spent>0:
+		save(message+"  ×1")
+	elif key in r.offers():
+		note="金币不够，还差 %d 枚。"%(r.price(key)-before)
+	else:
+		note=message
+	items(true,index,{"key":key,"spent":spent,"before":before})
+
+func purchase_fx(page,card,icon,data):
+	var spent=data.spent
+	var balance=page.get_node("Balance")
+	var color="15997c" if spent else "c5503c"
+	var border=ui.panel(card,0,0,450,108,"00000000",18,color,3)
+	var pulse=border.create_tween()
+	pulse.tween_interval(.38)
+	pulse.tween_property(border,"modulate:a",0.,.48)
+	pulse.tween_callback(border.queue_free)
+	var sound=card.create_tween()
+	g.chime(880 if spent else 330)
+	sound.tween_interval(.105)
+	sound.tween_callback(g.chime.bind(1319 if spent else 247))
+	if not spent:
+		balance.add_theme_color_override("font_color",Color(color))
+		var shake=card.create_tween()
+		var x=card.position.x
+		for offset_x in [-5,5,-3,3,0]:
+			shake.tween_property(card,"position:x",x+offset_x,.052)
+		return
+	icon.pivot_offset=icon.size*.5
+	var pop=icon.create_tween()
+	pop.tween_property(icon,"scale",Vector2.ONE*1.24,.14)
+	pop.tween_property(icon,"scale",Vector2.ONE,.32).set_trans(Tween.TRANS_BOUNCE)
+	var count=ui.panel(card,246,35,43,31,TEAL,15,"fff6ca",2)
+	ui.label(count,"+1",0,0,43,31,17,PAPER,true)
+	var coin=ui.panel(page,634,24,93,40,"fff0c1",20)
+	Icons.put(ui,coin,"gold",4,3,34)
+	ui.label(coin,"−%d"%spent,38,0,53,40,16,"aa511e",true)
+	var counter=balance.create_tween()
+	counter.tween_method(func(v): balance.text="金币  %d"%roundi(v),float(data.before),float(data.before-spent),.36)
+	for badge in [count,coin]:
+		var tw=badge.create_tween()
+		tw.tween_property(badge,"position:y",badge.position.y-22 if badge==count else badge.position.y+12,.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(.45)
+		tw.tween_property(badge,"modulate:a",0.,.23)
+		tw.tween_callback(badge.queue_free)
+	for i in 6:
+		var star=Icons.put(ui,card,"xp",34,44,19)
+		var sparkle=star.create_tween().set_parallel()
+		sparkle.tween_property(star,"position",star.position+Vector2.RIGHT.rotated(TAU*i/6.)*Vector2(35,49),.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		sparkle.tween_property(star,"modulate:a",0.,.32).set_delay(.14)
+		sparkle.chain().tween_callback(star.queue_free)
 
 func choose_item(key):
 	item=key
@@ -255,7 +364,7 @@ func battle_menu(kind):
 	if g.busy or g.mode!="duel": return
 	var b=g.battle_engine
 	if b.finished: return
-	var p=ui.modal(792,442)
+	var p=ui.modal(792,530 if kind=="help" else 442)
 	var titles={"intent":"对方行动预告","swap":"更换出战星灵","bag":"药水  ·  本轮剩余 %d 次"%(1-b.potions),"ball":"捕获  ·  生命越低越容易","help":"招式与被动"}
 	ui.label(p,titles[kind],32,21,596,44,24,INK,true,0)
 	ui.button(p,"返回",644,20,118,44,ui.overlay.hide,TEAL,PAPER,17)
@@ -273,12 +382,13 @@ func battle_menu(kind):
 			if not sk.key: continue
 			var limit="每场一次" if sk.key in D.ONCE else ("可重复" if i<2 else "每轮一次")
 			ui.label(p,"%s  ·  %d 能  ·  %s    %s    %s"%[sk.name,sk.cost,limit,b.preview_text(b.player,b.enemy,sk),sk.desc],30,75+i*38,736,36,16,INK,true,0)
-		ui.label(p,"对手 · "+b.enemy.passive_name+"  "+b.enemy.passive_desc,30,306,720,33,15,TEAL,true,0)
+		ui.label(p,"我方 · "+b.player.passive_name+"  "+b.player.passive_desc,30,302,735,32,15,TEAL,true,0)
+		ui.label(p,"对手 · "+b.enemy.passive_name+"  "+b.enemy.passive_desc,30,336,720,33,15,TEAL,true,0)
 		for i in 2:
 			var u=b.player if i==0 else b.enemy
-			ui.label(p,"%s  暴击 %.1f%%  闪避 %.1f%%"%[u.name,u.crit if not b.tutorial else 0.,u.dodge if not b.tutorial else 0.],30+i*361,343,355,30,15,INK,true,0)
-		ui.label(p,"普通命中数值，格挡先扣。每段独立判定，暴击 ×1.5。",30,379,507,40,15,INK,false,0)
-		ui.button(p,"状态说明",566,378,188,44,status_help,TEAL,PAPER,16)
+			ui.label(p,"%s  攻%d 防%d  暴击 %.1f%%  闪避 %.1f%%"%[u.name,u.atk,u.def,u.crit if not b.tutorial else 0.,u.dodge if not b.tutorial else 0.],30+i*361,382,355,30,15,INK,true,0)
+		ui.label(p,"普通命中数值，格挡先扣。每段独立判定，暴击 ×1.5。",30,448,507,40,15,INK,false,0)
+		ui.button(p,"状态说明",566,448,188,44,status_help,TEAL,PAPER,16)
 		return
 	if kind=="swap":
 		for i in r.team.size():

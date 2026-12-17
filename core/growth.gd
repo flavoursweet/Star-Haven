@@ -16,6 +16,7 @@ var journal
 var wins=0
 var rotation=0
 var shift=-1
+var errands=0
 
 func setup(j):
 	journal=j
@@ -31,10 +32,13 @@ func available(k):
 
 func restore(c,old,selected):
 	if c.has_section_key("growth","pets"):
-		for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift"]:
+		for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift","errands"]:
 			set(key,c.get_value("growth",key,get(key)))
+		for k in D.LEVELS:
+			if not spawn.has(k): reroll(k,0)
 		for p in pets.values():
-			p.hp=D.get_pet(p.kind,p.level).hp
+			var full=D.get_pet(p.kind,p.level).hp
+			p.hp=clampi(p.get("hp",full),0,full)
 	else:
 		for k in old:
 			if k!=0: add(k,1,1)
@@ -42,7 +46,7 @@ func restore(c,old,selected):
 			if pets[uid].kind==selected: lead(uid)
 
 func store(c):
-	for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift"]:
+	for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift","errands"]:
 		c.set_value("growth",key,get(key))
 
 func add(k,lv,q):
@@ -94,14 +98,14 @@ func roll(p,node,lesson=false):
 	return ""
 
 func gain(p,amount):
-	var before=D.get_pet(p.kind,p.level).hp
+	var before=p.level
 	var log=[]
 	p.xp+=amount
 	while p.xp>=D.need(p.level):
 		p.xp-=D.need(p.level)
 		p.level+=1
 		if p.level in D.NODES: log.append(roll(p,p.level))
-	if p.hp>0: p.hp+=D.get_pet(p.kind,p.level).hp-before
+	if p.level>before: p.hp=D.get_pet(p.kind,p.level).hp
 	return "、".join(log)
 
 func price(key):
@@ -155,24 +159,24 @@ func release(id):
 	pets.erase(id)
 	return "研究补贴 +%d 金币"%pay
 
-func recover_team():
-	for id in team:
-		var p=pets[id]
+const CLINIC_PRICE=5
+
+func revive_after_wipe():
+	for p in pets.values():
+		p.hp=maxi(p.hp,ceili(D.get_pet(p.kind,p.level).hp*.5))
+
+func needs_treatment():
+	for p in pets.values():
+		if p.hp<D.get_pet(p.kind,p.level).hp: return true
+	return false
+
+func treat_all():
+	if not needs_treatment(): return "全部星灵已满血，没有扣费。"
+	if journal.gold<CLINIC_PRICE: return "金币不够，还差 %d 枚。"%(CLINIC_PRICE-journal.gold)
+	journal.gold-=CLINIC_PRICE
+	for p in pets.values():
 		p.hp=D.get_pet(p.kind,p.level).hp
-
-func fee(p):
-	return ceili((D.get_pet(p.kind,p.level).hp-p.hp)/5.)
-
-func treat(p):
-	var price_gold=fee(p)
-	var full=D.get_pet(p.kind,p.level).hp
-	if price_gold==0: return "已经满血"
-	if journal.gold<price_gold:
-		p.hp=maxi(p.hp,ceili(full*.5))
-		return "钱不够，免费救济至至少半血"
-	journal.gold-=price_gold
-	p.hp=full
-	return "恢复全部生命  −%d 金币"%price_gold
+	return "全部星灵已回满生命，花费 %d 金币。"%CLINIC_PRICE
 
 func catch_chance(key,hp,max_hp):
 	var ratio=float(hp)/max_hp

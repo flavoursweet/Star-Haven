@@ -45,7 +45,11 @@ var explore=ExploreMgr.new()
 var legacy_backup_pending=false
 var growth=preload("res://core/growth.gd").new()
 var training=preload("res://ui/training.gd").new()
+var retreated=false
 var payout=""
+var battle_rewards=[]
+var battle_coins=0
+var caught_pet={}
 var story=preload("res://core/story6.gd").new()
 var battle_engine=BattleEngineCls.new()
 var battle_stage=BattleStageCls.new()
@@ -79,6 +83,9 @@ var turn=0
 var charge=0
 var notice=0.0
 var sound_on=true
+var slots=preload("res://core/save_slots.gd").new()
+var saves=preload("res://ui/save_menu.gd").new()
+var managed_save=false
 var save_path="user://friends.cfg"
 var found=[]
 var lit=false
@@ -103,6 +110,8 @@ var chunk_tier=-1
 var crossing_clock=0.
 var outside_paused=false
 var exit_margin=0.035
+var opening_duel:bool=false
+var fresh_start:bool=false
 
 
 func wb_world(local_pos:Vector3)->Vector3:
@@ -116,8 +125,20 @@ func get_player_xz()->Vector2:
 func _ready():
 	if DisplayServer.get_name()!="headless":
 		get_window().min_size=Vector2i(960,540)
+	var pending_opening:=false
+	var tree:=get_tree()
+	if tree and tree.has_meta("windbell_fresh_start"):
+		fresh_start=bool(tree.get_meta("windbell_fresh_start"))
+		tree.remove_meta("windbell_fresh_start")
+	if tree and tree.has_meta("windbell_opening_duel"):
+		pending_opening=bool(tree.get_meta("windbell_opening_duel"))
+		tree.remove_meta("windbell_opening_duel")
 	growth.setup(life.journal)
-	restore()
+	managed_save=save_path=="user://friends.cfg"
+	if managed_save:
+		slots.startup()
+		save_path=slots.path(slots.active)
+	if not slots.blocked and not fresh_start: restore()
 	setup_light()
 	quality.apply(get_viewport(),sun,env)
 	continent.build_global_world(self)
@@ -188,8 +209,14 @@ func _ready():
 	ui.update_minimap(get_player_xz(),hero.rotation.y,orbit)
 	if migrating:
 		if save_game(): info("上次结识的伙伴也来参加星灵群岛冒险了。",3.0)
+	if managed_save:
+		saves.setup(self)
+		if slots.message: info(slots.message,6.)
+		if not slots.blocked and (fresh_start or not FileAccess.file_exists(save_path)): save_game()
 	bgm.setup(self)
 	_handle_capture_args()
+	if pending_opening and DisplayServer.get_name()!="headless":
+		start_opening_duel.call_deferred()
 
 
 func sample_stand_y(x:float,z:float)->float:
@@ -364,7 +391,6 @@ func restore():
 			if k is int and k in [1,2,3,8,9,10,11,12,13] and k not in friends: friends.append(k)
 	var selected=c.get_value("island","active",0)
 	growth.restore(c,friends,selected)
-	growth.recover_team()
 	chosen=growth.captain().kind
 	sound_on=c.get_value("island","sound",true)==true
 	var saved_tier=c.get_value("display","quality",quality.get_default_tier())
@@ -375,6 +401,7 @@ func restore():
 
 
 func save_game():
+	if ui and ui.quest: ui.tasks.refresh(self)
 	if legacy_backup_pending:
 		var backup="user://friends_before_growth.cfg"
 		if not FileAccess.file_exists(backup) and DirAccess.copy_absolute(save_path,backup)!=OK:
@@ -393,7 +420,12 @@ func save_game():
 	c.set_value("island","sound",sound_on)
 	c.set_value("display","quality",quality.current_tier)
 	c.set_value("world","explore_collected",explore.collected_ids)
-	if c.save(save_path)!=OK:
+	var ok=false
+	if managed_save:
+		ok=not slots.blocked and slots.write(slots.active,c)
+	else:
+		ok=c.save(save_path)==OK
+	if not ok:
 		info("本地存档未能写入，请检查目录权限。",6.0)
 		return false
 	ui.refresh_currency(life.journal.gold,life.journal.star_coins)
@@ -756,7 +788,7 @@ func _place_overhead_tag(tag:Control, world_pos:Vector3, w:float, placed:Array)-
 	var p2=Vector2(clampf(q.x-w*0.5,12.0,1268.0-w),clampf(q.y-42.0,104.0,602.0))
 	# Leave the left HUD / quest card and right minimap fully tappable.
 	if p2.y<254.0 and p2.x>1082.0-w: p2.x=1082.0-w
-	if p2.y<(266.0 if ui.touch_ui_active else 184.0) and p2.x<324.0: p2.x=324.0
+	if (p2.y<184.0 or (ui.touch_ui_active and 390<p2.y and p2.y<504)) and p2.x<324.0: p2.x=324.0
 	for _attempt in 4:
 		var overlaps=false
 		for prev in placed:
@@ -1261,6 +1293,7 @@ func _unhandled_input(e):
 			if mode in ["book","quest","world_map","guide","notes"]: close_book()
 			elif mode in ["duel","result"]:
 				if mode=="duel" and ui.overlay.visible: ui.overlay.hide()
+				elif mode=="duel": retreat()
 				else: return_home()
 			else: reset_view()
 		elif e.keycode==KEY_M:
@@ -1398,12 +1431,14 @@ func _check_proximity_pickups():
 
 
 func _input(e):
+	if e is InputEventScreenTouch and e.pressed and mode=="duel" and not ui.touch_ui_active: ui.set_touch_mode(true)
 	if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventKey and e.pressed):
 		bgm.notify_user_gesture()
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
 		touch_input.left_held=false
 
 func _process(dt):
+	if mode=="island": ui.tasks.tick(self,dt)
 	bgm.tick(dt,sound_on,mode,current_region_id,hero.position.distance_to(WINDBELL_ORIGIN))
 	if mode!="island": leisure.cancel()
 	elapsed+=dt
@@ -1469,6 +1504,7 @@ func _process(dt):
 				wn.rotation.y=lerp_angle(wn.rotation.y,atan2(look_d.x,look_d.z),minf(1.0,dt*5.0))
 	if mode in ["duel","result"]:
 		battle_stage.update(camera,elapsed,dt)
+		if mode=="duel" and not busy: ui.position_intent()
 		if battle_stage.hitstop_timer<=0.0 and not battle_stage.intro_active and battle_stage.settlement_mode=="":
 			if is_instance_valid(fighter):
 				fighter.get_child(1).position.y=0.58+0.065*sin(elapsed*3.2)
@@ -1504,6 +1540,7 @@ func move_hero(dt):
 		if stop_id>=0 and hero.position.distance_to(wb_world(art.STOPS[stop_id][1]))<.39:
 			if growth.shift==stop_id:
 				growth.shift=-1
+				growth.errands+=1
 				life.journal.gold+=35
 				save_game()
 				info("跑腿完成 · 工钱 +35 金币",3.)
@@ -1545,6 +1582,7 @@ func on_clearing_arrive_shift()->bool:
 	if growth.shift>=0 and hero.position.distance_to(wb_world(art.STOPS[growth.shift][1]))<2.0:
 		var spot_name:String=art.STOPS[growth.shift][0]
 		growth.shift=-1
+		growth.errands+=1
 		life.journal.gold+=35
 		save_game()
 		chime(784)
@@ -1618,8 +1656,32 @@ func preview_duel(k:int):
 	start_duel(k,true)
 
 
+func _heal_team_full():
+	for p in growth.pets.values():
+		p.hp=growth.D.get_pet(p.kind,p.level).hp
+
+func start_opening_duel():
+	if mode!="island": return
+	opening_duel=true
+	start_duel(15,false)
+	if mode=="duel":
+		ui.duel_update("王城门前初战 · 对手：小剑的剑羽狼（Lv.30）")
+
+
+func finish_opening_duel():
+	if busy or mode not in ["result","duel"]: return
+	opening_duel=false
+	fresh_start=false
+	_heal_team_full()
+	return_home()
+	save_game()
+	info("回到风铃小镇啦！先四处逛逛攒金币、收服伙伴，变强后再挑战王城！",4.5)
+
+
 func start_duel(k,trial=false):
 	if mode!="island" or (not trial and not growth.available(k)): return
+	retreated=false
+	ui.battle_log.clear()
 	battle_engine.begin(growth,k,trial)
 	if battle_engine.player.hp<=0:
 		info("伙伴们都需要休息，去爪印诊所找药店老板。")
@@ -1669,7 +1731,7 @@ func start_duel(k,trial=false):
 	_play_duel_intro(my_seq)
 
 
-func _play_duel_intro(my_seq:int):
+func _play_duel_intro(my_seq:int,swapping=false):
 	var p_data:Dictionary=BattleEngineCls.Data.get_pet(chosen)
 	var ti:Dictionary=BattleEngineCls.Data.get_type_info(p_data["type"])
 	if is_instance_valid(battle_stage.fighter):
@@ -1679,8 +1741,7 @@ func _play_duel_intro(my_seq:int):
 	await get_tree().process_frame
 	if battle_seq_id!=my_seq or mode!="duel": return
 	ui.show_move_banner("去吧，%s！准备战斗！"%p_data["name"],ti["color"],1.65)
-	ui.report.text="主角抛出随行背包，召唤 %s 出战..."%p_data["name"]
-	battle_stage.play_intro_summon(art,chosen)
+	battle_stage.play_intro_summon(art,chosen,swapping)
 	await get_tree().create_timer(0.32).timeout
 	if battle_seq_id!=my_seq or mode!="duel": return
 	sfx_battle_cue("throw")
@@ -1691,7 +1752,6 @@ func _play_duel_intro(my_seq:int):
 	if battle_seq_id!=my_seq or mode!="duel": return
 	busy=false
 	ui.set_controls_locked(false)
-	ui.report.text="%s 跃入战场！选择技能开始对决吧！"%p_data["name"]
 
 
 func switch_pet(id):
@@ -1706,6 +1766,11 @@ func switch_pet(id):
 	ui.battle.queue_free()
 	ui.duel()
 	ui.duel_update("换上 "+ui.pet_name(chosen))
+	if DisplayServer.get_name()!="headless":
+		busy=true
+		battle_seq_id+=1
+		ui.set_controls_locked(true)
+		_play_duel_intro(battle_seq_id,true)
 
 func end_turn():
 	if busy or mode!="duel" or ui.overlay.visible: return
@@ -1725,10 +1790,20 @@ func use_item(key):
 		busy=true
 		var seq=battle_seq_id
 		ui.set_controls_locked(true)
-		ui.show_move_banner("抛出"+growth.item_name(key)+"！")
+		ui.show_move_banner("抛出"+growth.item_name(key)+"！","ffdc73",.47)
+		sfx_battle_cue("throw")
 		battle_stage.throw_ball(art,key)
 		await get_tree().create_timer(.95).timeout
-		if seq!=battle_seq_id: return
+		if seq!=battle_seq_id or mode!="duel": return
+		if not b.captured:
+			battle_stage.escape_ball(art)
+			ui.show_move_banner("捕获失败，%s挣脱了！"%ui.pet_name(opponent),"ff9668",.9)
+			chime(494)
+			await get_tree().create_timer(.14).timeout
+			if seq!=battle_seq_id or mode!="duel": return
+			chime(330)
+			await get_tree().create_timer(.38).timeout
+			if seq!=battle_seq_id or mode!="duel": return
 	play_result(result)
 
 func act(index):
@@ -1741,6 +1816,7 @@ func play_result(res):
 		busy=false
 		return
 
+	ui.record_actions(res)
 	# Headless regression tests (check.gd) resolve deterministically without async animation wait
 	if DisplayServer.get_name()=="headless":
 		_sync_battle_mirrors()
@@ -1773,7 +1849,6 @@ func _play_turn_beats(res:Dictionary, my_seq:int):
 
 			# 1. Anticipation wind-up + Move Banner (~0.36s)
 			ui.show_move_banner("%s 使出了「%s」！"%[beat["actor_name"],beat["skill_name"]],ti["color"],0.92)
-			ui.report.text="%s 正在施放「%s」..."%[beat["actor_name"],beat["skill_name"]]
 			battle_stage.play_anticipation(art,side,elem,heavy)
 			if side=="player": battle_stage.cheer_hero()
 			chime(587 if side=="player" else 440)
@@ -1813,7 +1888,6 @@ func _play_turn_beats(res:Dictionary, my_seq:int):
 
 		elif btype=="phase2":
 			ui.show_move_banner("★ %s · %s！"%[battle_engine.enemy["name"],beat["name"]],"ff8833",1.15)
-			ui.report.text="对手进入二阶段【%s】！"%beat["name"]
 			battle_stage.play_phase2_nova(art)
 			sfx_impact("heavy")
 			chime(880)
@@ -1886,7 +1960,17 @@ func persist_hp():
 		growth.pets[uid].hp=battle_engine.party[uid].hp
 
 func settle():
+	battle_rewards.clear()
+	battle_coins=0
+	caught_pet={}
 	var b=battle_engine
+	if opening_duel:
+		if b.won:
+			payout="居然挡住了 30 级剑羽狼！"
+		else:
+			_heal_team_full()
+			payout="不敌 Lv.30 剑羽狼，小剑收剑停手"
+		return
 	if b.preview:
 		payout="试演结束 · 不消耗生命，也不发放奖励"
 		return
@@ -1896,24 +1980,44 @@ func settle():
 			var p=growth.pets[uid]
 			var xp=growth.D.reward(p.level,b.enemy.level)
 			if b.captured: xp=maxi(1,roundi(xp*.75))
+			var reward={"kind":p.kind,"level":p.level,"xp":p.xp,"gain":xp,"skill":""}
+			var known_count=p.known.size()
 			var learned=growth.gain(p,xp)
+			reward.note=learned
+			reward.hp=p.hp
+			reward.max_hp=growth.D.get_pet(p.kind,p.level).hp
+			if p.known.size()>known_count: reward.skill=p.known.back()
+			battle_rewards.append(reward)
 			logs.append("%s #%d  经验 +%d  Lv.%d  %s"%[ui.pet_name(p.kind),uid,xp,p.level,learned])
 		if b.captured:
 			var pet=growth.capture(opponent,b.enemy.level)
+			caught_pet=pet
 			if opponent not in friends: friends.append(opponent)
 			logs.push_front("%s · Lv.%d · #%d  %s"%[growth.D.QUALITY[pet.q],pet.level,pet.uid,"已入队" if pet.uid in growth.team else "已送到仓库"])
 		growth.wins+=1
 		growth.rotation+=1
 		growth.reroll(opponent,20)
 		var coins=clampi(2+ceili(b.enemy.level*.4),3,8)
+		battle_coins=coins
 		life.journal.gold+=coins
 		var task=story.wild_win(opponent)
-		logs.append("金币 +%d  ·  全队已恢复%s"%[coins,task])
+		logs.append("金币 +%d%s"%[coins,task])
 		payout="\n".join(logs)
+	elif b.party.values().all(func(u): return u.hp<=0):
+		growth.revive_after_wipe()
+		payout="全军覆没，全体星灵已恢复至至少半血"
 	else:
-		payout="全队已恢复生命，调整招式再来吧。"
-	growth.recover_team()
+		payout="已保留撤退时的生命值"
 	life.pages.refresh_story()
+
+func retreat():
+	if busy or mode!="duel" or battle_engine.finished or opening_duel: return
+	ui.overlay.hide()
+	retreated=true
+	battle_engine.finished=true
+	battle_engine.won=false
+	battle_engine.captured=false
+	finish_turn()
 
 func finish_turn():
 	persist_hp()
@@ -1922,7 +2026,7 @@ func finish_turn():
 		var fresh=battle_engine.captured
 		var full=false
 		settle()
-		save_game()
+		if not battle_engine.preview: save_game()
 		mode="result"
 		if DisplayServer.get_name()=="headless":
 			busy=false
@@ -1944,14 +2048,12 @@ func _play_settlement_sequence(won:bool, full:bool, fresh:bool, my_seq:int):
 		battle_stage.play_victory_pose(art)
 		sfx_battle_cue("victory")
 		ui.show_move_banner("★ 战斗胜利！%s 欢呼雀跃！"%ui.pet_name(chosen),"ffd859",1.10)
-		ui.report.text="捕获成功！" if fresh else "战斗胜利！"
 		await get_tree().create_timer(1.02).timeout
 		if battle_seq_id!=my_seq or mode!="result": return
 	else:
 		battle_stage.play_defeat_pose(art)
 		sfx_battle_cue("defeat")
-		ui.show_move_banner("惜败撤退……整备后再来挑战！","ff9b85",1.05)
-		ui.report.text="这一回合略逊一筹，先返回调整队伍吧..."
+		ui.show_move_banner("收队，先回去休整一下！" if retreated else "惜败，整备后再来挑战！","ff9b85",1.05)
 		await get_tree().create_timer(0.95).timeout
 		if battle_seq_id!=my_seq or mode!="result": return
 	busy=false
@@ -1972,7 +2074,7 @@ func take_friend():
 func return_home():
 	if busy or mode not in ["result","duel"]: return
 	if mode=="duel" and not battle_engine.preview:
-		growth.recover_team()
+		persist_hp()
 		save_game()
 	chosen=growth.captain().kind
 	battle_seq_id+=1
@@ -2023,16 +2125,19 @@ func refresh_quest():
 
 func open_quest():
 	if mode!="island": return
-	if lit:
-		night=not night
-		chime(784 if night else 523)
-		refresh_quest()
-		save_game()
-		return
 	notice=0
 	mode="quest"
 	ui.journal(found)
 	chime(523)
+
+func toggle_festival():
+	if lit and mode=="quest":
+		close_book()
+		night=not night
+		chime(784 if night else 523)
+		refresh_quest()
+		save_game()
+
 
 
 func goal_position(i):
@@ -2066,7 +2171,7 @@ func collect():
 		found.append(k)
 		registry.set_entity_state("windbell_bell_%d"%k,"collected")
 		chime([659,784,988][found.size()-1])
-		info("三枚风铃到齐了，去风车旁的星星路牌点灯吧！" if found.size()==3 else "拾起一枚风铃     %d / 3"%found.size(),2.6)
+		info("三枚风铃，终于凑齐了。" if found.size()==3 else "拾起一枚风铃     %d / 3"%found.size(),2.6)
 	else: return
 	refresh_quest()
 	save_game()

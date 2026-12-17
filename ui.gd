@@ -39,21 +39,16 @@ var shield_lbl_them: Label
 var status_box_me: Control
 var status_box_them: Control
 var intent_panel: Panel
-var intent: Label
-var intent_sub: Label
-var report: Label
-var passive_lbl: Label
-var energy_lbl: Label
 var skill_btns=[]
 const SkillIcons=preload("res://ui/skill_icons.gd")
 var end_button:Button
 var swap_button:Button
 var catch_button:Button
-var special: Button
 var font: Font
 var bold: Font
 var game
 var energy=[]
+var tasks=preload("res://ui/task_index.gd").new()
 var quest:Button
 var sign:Button
 var quality_btn:Button
@@ -229,7 +224,7 @@ func build(g):
 	minimap.town=game.art
 	minimap.map_clicked.connect(game.open_world_map)
 	quest=button(world,"",26,619,294,76,game.open_quest,"fff2cbf8",INK,17)
-	bell_icon(quest)
+	tasks.setup(self)
 	sign=button(world,"点亮风灯",0,0,114,36,game.track.bind(3),GOLD,INK,16)
 	sign.hide()
 	joystick=VirtualJoystickCls.new()
@@ -253,7 +248,7 @@ func set_touch_mode(enabled:bool):
 		if not enabled: joystick.reset()
 	if quest:
 		if enabled:
-			quest.position=Vector2(26,184)
+			quest.position=Vector2(26,421)
 			quest.size=Vector2(286,70)
 		else:
 			quest.position=Vector2(26,619)
@@ -553,104 +548,211 @@ func codex_detail(pid:int):
 		button(p,"返回图鉴",330,364,148,46,collection.bind(1,0),"e3dac4",INK,16)
 
 var hold_serial=0
-func _inspect_intent(e):
-	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed):
-		game.training.battle_menu("intent")
+var held=-1
+var press_time=0
+var tip
+var round_btn
+var controls
+var fade_controls
+var glow
+var battle_log=[]
+var star_count=-1
+const ItemIcons=preload("res://ui/item_icons.gd")
 
-func _inspect_down():
+func glyph(parent,key,x,y,d):
+	var icon=rect(TextureRect.new(),parent,x,y,d,d)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.texture=SkillIcons.texture(key)
+	return icon
+
+func inspect_skill(i):
+	if game.busy or game.mode!="duel" or overlay.visible: return
+	var eng=game.battle_engine
+	var sk=eng.player.skills[i]
+	var limit="每场一次" if sk.key in BattleDataRef.ONCE else ("可重复" if i<2 else "每轮一次")
+	tip.get_node("Name").text="%s   ·   %d 星能   ·   %s"%[sk.name,sk.cost,limit]
+	tip.get_node("Info").text=eng.preview_text(eng.player,eng.enemy,sk)+"   "+sk.desc
+	tip.show()
+	for j in energy.size():
+		energy[j].modulate=Color("ff9966") if j>=star_count-sk.cost else Color.WHITE
+
+func clear_tip():
+	hold_serial+=1
+	if is_instance_valid(tip): tip.hide()
+	for star in energy:
+		if is_instance_valid(star): star.modulate=Color.WHITE
+
+func press_skill(i):
+	press_time=Time.get_ticks_msec()
+	held=-1
 	hold_serial+=1
 	var ticket=hold_serial
-	await get_tree().create_timer(.48).timeout
-	if ticket==hold_serial and game.mode=="duel" and not game.busy: game.training.battle_menu("help")
+	if not touch_ui_active: return
+	await get_tree().create_timer(.4).timeout
+	if ticket==hold_serial and is_instance_valid(battle):
+		held=i
+		inspect_skill(i)
 
-func _inspect_up():
-	hold_serial+=1
+func cast_card(i):
+	clear_tip()
+	if held!=i and (not touch_ui_active or Time.get_ticks_msec()-press_time<400): game.act(i)
+	held=-1
+
+func show_log(page=0):
+	if game.busy or game.mode!="duel": return
+	var p=modal(700,492)
+	label(p,"战斗记录",30,15,330,52,24,INK,true,0)
+	button(p,"返回",554,20,116,44,overlay.hide,NAVY,WHITE)
+	for j in 8:
+		var index=battle_log.size()-1-page*8-j
+		if index<0: break
+		label(p,battle_log[index],32,76+41*j,636,38,16,INK,true,0)
+	button(p,"较早记录",32,418,148,48,show_log.bind(page+1)).disabled=(page+1)*8>=battle_log.size()
+	button(p,"较新记录",520,418,148,48,show_log.bind(page-1)).disabled=page==0
+
+func duel_menu():
+	if game.busy or game.mode!="duel": return
+	var p=modal(440,300)
+	label(p,"战斗菜单",0,14,440,48,24,INK,true)
+	button(p,"继续战斗",42,74,356,55,overlay.hide,MINT,WHITE)
+	button(p,"招式与被动",42,143,356,55,game.training.battle_menu.bind("help"))
+	button(p,"初战试炼中" if game.opening_duel else "撤退",42,212,356,55,game.retreat,NAVY,WHITE).disabled=game.opening_duel
 
 func duel():
 	world.hide()
+	hold_serial+=1
+	held=-1
+	star_count=-1
 	energy.clear()
 	skill_btns.clear()
 	battle=rect(Control.new(),base,0,0,1280,720)
-	var p_data=BattleDataRef.get_pet(game.chosen)
-	var e_data=BattleDataRef.get_pet(game.opponent)
 	var eng=game.battle_engine
 	for i in 2:
 		var u=eng.player if i==0 else eng.enemy
-		var pd=p_data if i==0 else e_data
-		var ti=BattleDataRef.get_type_info(pd["type"])
-		var p=panel(battle,34 if i==0 else 850,20,396,141,"133651ee",22,"ffffff99",2,6)
-		badge(p,12,12,70,pd["id"])
-		label(p,pd["name"],92,8,120,34,22,WHITE,true,0)
-		var tp=panel(p,206,13,40,24,ti["color"],10)
-		label(tp,ti["label"],0,0,40,24,13,INK,true)
-		var value=label(p,"",250,8,132,34,18,"fff1cb",true,2)
-		panel(p,92,48,290,14,"0f263d",7)
-		var ghost=panel(p,92,48,290,14,"fff8de",7)
-		var bar=panel(p,92,48,290,14,"54dda9" if i==0 else "ff9060",7)
-		var sh_bar=panel(p,92,48,0,14,"8cefff",7)
-		var sh_lbl=label(p,"",294,65,88,22,13,"9cf4ff",true,2)
-		label(p,"Lv.%d  攻%d  防%d"%[u.level,u.atk,u.def],92,65,196,22,13,"b9d9e6",false,0)
-		var st_box=rect(Control.new(),p,92,90,292,24)
+		var pd=BattleDataRef.get_pet(u.id)
+		var ti=BattleDataRef.get_type_info(pd.type)
+		var p=panel(battle,26 if i==0 else 858,18,396,92,"122f49df",24,"fbe5aecc",2,5)
+		var face=button(p,"",10,11,68,68,game.training.battle_menu.bind("help"),pd.color)
+		for state in ["normal","hover","pressed"]:
+			face.get_theme_stylebox(state).set_corner_radius_all(34)
+		portrait(face,u.id,3,3,62)
+		label(p,pd.name,91,5,108,32,20,WHITE,true,0)
+		label(p,"Lv.%d"%u.level,192,6,52,32,15,"ffe3a3",true)
+		var tp=panel(p,248,9,32,24,ti.color,10)
+		label(tp,ti.label,0,0,32,24,14,INK,true)
+		var value=label(p,"",281,6,101,32,16,"fff1cb",true,2)
+		panel(p,92,40,290,12,"0f263d",6)
+		var ghost=panel(p,92,40,290,12,"fff8de",6)
+		var bar=panel(p,92,40,290,12,"54dda9" if i==0 else "ff9060",6)
+		var sh_bar=panel(p,92,49,0,3,"8cefff",2)
+		glyph(p,"guard",91,57,26)
+		var sh_lbl=label(p,"",121,55,43,30,16,"aff6ff",true,0)
+		var st_box=rect(Control.new(),p,165,57,216,26)
 		if i==0:
 			hp_me=value; ghost_me=ghost; bar_me=bar; shield_me=sh_bar; shield_lbl_me=sh_lbl; status_box_me=st_box
 		else:
 			hp_them=value; ghost_them=ghost; bar_them=bar; shield_them=sh_bar; shield_lbl_them=sh_lbl; status_box_them=st_box
-
-	intent_panel=panel(battle,446,20,388,96,"fff7dd",22,"ffffff",2,5)
+	round_btn=button(battle,"",550,22,180,48,show_log,"fff6dd",INK,19)
+	button(battle,"•••",1196,120,56,43,duel_menu,NAVY,WHITE,16)
+	intent_panel=panel(battle,815,202,190,53,"fff8e6",24,"f3c268",2,5)
 	intent_panel.mouse_filter=Control.MOUSE_FILTER_STOP
 	intent_panel.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	intent_panel.gui_input.connect(_inspect_intent)
-	intent=label(intent_panel,"",14,6,360,36,18,INK,true)
-	intent_sub=label(intent_panel,"",5,38,378,53,14,"586f78",true)
-
-	# Center-top stylized Move / Awakening Banner (pops during skill casts!)
+	intent_panel.gui_input.connect(func(e):
+		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed):
+			game.training.battle_menu("intent")
+	)
 	banner_panel=panel(battle,425,120,430,48,"133651f2",20,"ffdc73",2,8)
 	banner_lbl=label(banner_panel,"",12,0,406,48,20,"fff9e4",true)
 	banner_panel.hide()
-
-	panel(battle,32,478,1216,228,"133651f7",24,"ffffff72",2,6)
-	report=label(battle,"",54,485,770,30,16,WHITE,true,0)
-	passive_lbl=label(battle,"被动 · "+p_data.passive_name+"  "+p_data.passive_desc,54,515,780,22,14,"9cf0db",false,0)
-	energy_lbl=label(battle,"星能",844,493,154,34,19,"ffdf94",true,2)
+	controls=rect(Control.new(),battle,0,0,1280,720)
+	var meter=panel(controls,565,490,150,46,"102f49ec",23,"ffe29a",2,4)
 	for j in 3:
-		panel(battle,1015+j*71,500,64,21,"091f34",10)
-		energy.append(panel(battle,1018+j*71,503,58,15,"ffcd4d",8))
+		var pts=PackedVector2Array()
+		for n in 10:
+			pts.append(Vector2.UP.rotated(n*PI/5.)*(18 if n%2==0 else 9.5))
+		var halo=panel(meter,20+45*j,14,20,18,"ffc231",9)
+		halo.name="Halo%d"%j
+		var halo_box=halo.get_theme_stylebox("panel")
+		halo_box.shadow_size=10
+		halo_box.shadow_color=Color("ffb1296e")
+		for layer in 2:
+			var star=Polygon2D.new()
+			meter.add_child(star)
+			star.polygon=pts
+			star.position=Vector2(30+45*j,23)
+			star.color=Color("ffda65" if layer else "49677a")
+			if layer: energy.append(star)
+	var count=eng.player.skills.filter(func(sk): return sk.key!="").size()
+	var x=640-count*76+6
 	for idx in 6:
 		var sk=eng.player.skills[idx]
-		var btn=button(battle,"",52+idx*198,546,186,83,game.act.bind(idx),["fffbee","9de7d9","ffe598","ffe598","ffe598","ffe598"][idx],INK,16)
-		btn.button_down.connect(_inspect_down)
-		btn.button_up.connect(_inspect_up)
-		skill_btns.append(btn)
 		if not sk.key:
-			btn.text="待领悟"
+			skill_btns.append(null)
 			continue
-		var icon=rect(TextureRect.new(),btn,9,7,40,40)
-		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		icon.texture=SkillIcons.texture(sk.key)
-		label(btn,sk.name,51,9,95,34,18,INK,true,0)
-		var cost=panel(btn,146,10,30,30,NAVY,15)
+		var bg="fff9e9" if idx==0 else ("b7eee2" if idx==1 else ("ffe2bd" if sk.hits else "e2dcff"))
+		var btn=button(controls,"",x,548,140,148,cast_card.bind(idx),bg)
+		x+=152
+		skill_btns.append(btn)
+		for state in ["normal","hover","pressed"]:
+			var box=btn.get_theme_stylebox(state)
+			box.border_color=Color("efae32" if sk.rarity>=2 else "fff3ca")
+			box.set_border_width_all(3 if sk.rarity>=2 else 2)
+		btn.button_down.connect(press_skill.bind(idx))
+		btn.button_up.connect(clear_tip)
+		btn.mouse_entered.connect(func():
+			if not touch_ui_active: inspect_skill(idx)
+		)
+		btn.mouse_exited.connect(clear_tip)
+		glyph(btn,sk.key,42,10,56)
+		var cost=panel(btn,7,7,30,30,NAVY,15)
 		label(cost,str(sk.cost),0,0,30,30,17,GOLD,true)
-		var value=label(btn,"",2,46,182,30,16,INK,true)
+		label(btn,sk.name,2,66,136,33,19,INK,true)
+		var value=label(btn,"",4,97,132,46,16,INK,true)
 		value.name="Value"
-		if idx==2: special=btn
-	for i in 4:
-		var action=game.training.battle_menu.bind(["swap","bag","ball","help"][i])
-		var btn=button(battle,["换宠  1 能","背包","捕获  2 能","技能详情"][i],52+185*i,642,174,48,action,MINT,WHITE,17)
-		btn.disabled=eng.preview and i in [1,2]
-		if i==0: swap_button=btn
-		if i==2: catch_button=btn
-	button(battle,"撤退",792,642,145,48,game.return_home,"315978",WHITE,17)
-	end_button=button(battle,"结束回合",949,642,279,48,game.end_turn,GOLD,INK,19)
+		value.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	for i in 3:
+		var btn=button(controls,"",30,424+i*92,78,78,game.training.battle_menu.bind(["swap","bag","ball"][i]),"fff8e5")
+		for state in ["normal","hover","pressed","disabled"]:
+			btn.get_theme_stylebox(state).set_corner_radius_all(39)
+		if i==0:
+			swap_button=btn
+			portrait(btn,game.chosen,18,4,42)
+		elif i==1:
+			panel(btn,31,5,16,13,"fff8e5",6,"83432c",3)
+			panel(btn,22,11,34,32,"b95f36",9,"733b2b",2)
+			panel(btn,20,11,38,17,"f6ad49",7,"85412a",2)
+			panel(btn,34,22,10,11,GOLD,3,"793c2c",2)
+			btn.disabled=eng.preview
+		else:
+			catch_button=btn
+			ItemIcons.put(self,btn,"ball1",19,4,40)
+		label(btn,["换宠","背包","捕获"][i],0,43,78,26,15,INK,true)
+		if i!=1:
+			var cost=panel(btn,55,-2,29,29,NAVY,15,"ffe39c",2)
+			cost.name="Cost"
+			label(cost,"1" if i==0 else "2",0,0,29,29,16,GOLD,true)
+	end_button=button(controls,"结束回合",1110,572,146,90,game.end_turn,GOLD,INK,22)
+	for state in ["normal","hover","pressed","disabled"]:
+		end_button.get_theme_stylebox(state).set_corner_radius_all(45)
+	tip=panel(controls,452,368,376,108,"122e49fa",18,"ffda83",2,5)
+	label(tip,"",14,8,348,35,18,"ffda83",true).name="Name"
+	var info=label(tip,"",16,44,344,56,16,WHITE,true)
+	info.name="Info"
+	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	tip.hide()
 
 func _draw_status_chips(box:Control, statuses:Dictionary):
 	for ch in box.get_children(): ch.queue_free()
 	var i=0
 	for k in statuses.keys():
 		var m=BattleDataRef.STATUS_META[k]
-		var chip=panel(box,(i%4)*72,(i/4)*23,68,21,m.color,8)
-		label(chip,"%s %d"%[m.label,statuses[k]],0,0,68,21,12,INK,true)
+		var keys={"strength":"focus","tough":"brace","vulnerable":"crack","weak":"moon","poison":"venom","burn":"fire","thorns":"thorn","regen":"spring"}
+		var chip=panel(box,(i%4)*54,(i/4)*28,51,25,m.color,11)
+		glyph(chip,keys[k],1,1,23)
+		label(chip,str(statuses[k]),24,0,26,25,14,INK,true)
 		i+=1
 
+var banner_tween:Tween
 func show_move_banner(text:String, border_hex:String="ffdc73", hold:float=0.85):
 	if not is_instance_valid(banner_panel): return
 	banner_panel.add_theme_stylebox_override("panel",style("133651f5",20,border_hex,3,8))
@@ -658,20 +760,26 @@ func show_move_banner(text:String, border_hex:String="ffdc73", hold:float=0.85):
 	banner_panel.show()
 	banner_panel.modulate.a=0.0
 	banner_panel.position.y=106
-	var tw=banner_panel.create_tween()
+	if banner_tween and banner_tween.is_valid(): banner_tween.kill()
+	banner_tween=banner_panel.create_tween()
+	var tw=banner_tween
 	tw.set_parallel(true)
 	tw.tween_property(banner_panel,"modulate:a",1.0,0.14)
 	tw.tween_property(banner_panel,"position:y",120.0,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(banner_panel,"modulate:a",0.0,0.22)
-	tw.tween_callback(banner_panel.hide)
+	tw.chain().tween_callback(banner_panel.hide)
 
 func set_controls_locked(locked:bool):
+	clear_tip()
+	if fade_controls and fade_controls.is_valid(): fade_controls.kill()
+	fade_controls=controls.create_tween().set_parallel()
+	fade_controls.tween_property(controls,"modulate:a",.14 if locked else 1.,.16)
+	fade_controls.tween_property(intent_panel,"modulate:a",0. if locked else 1.,.16)
 	end_button.disabled=locked or game.battle_engine.player.hp<=0 or game.battle_engine.finished
-	var eng=game.battle_engine
 	for idx in skill_btns.size():
 		if is_instance_valid(skill_btns[idx]):
-			skill_btns[idx].disabled=true if locked else (not eng.can_cast(idx))
+			skill_btns[idx].disabled=locked
 
 func _animate_bar_pair(bar:Panel, ghost:Panel, target_w:float, animate:bool):
 	if not is_instance_valid(bar) or not is_instance_valid(ghost): return
@@ -704,40 +812,99 @@ func apply_snapshot(snap:Dictionary, animate:bool=true):
 	else:
 		shield_me.size.x=psw
 		shield_them.size.x=esw
-	shield_lbl_me.text="格挡 %d"%snap["p_shield"] if int(snap["p_shield"])>0 else ""
-	shield_lbl_them.text="格挡 %d"%snap["e_shield"] if int(snap["e_shield"])>0 else ""
+	shield_lbl_me.text=str(snap["p_shield"])
+	shield_lbl_them.text=str(snap["e_shield"])
 	_draw_status_chips(status_box_me,snap["p_statuses"])
 	_draw_status_chips(status_box_them,snap["e_statuses"])
-	energy_lbl.text="星能 %d / %d"%[int(snap["energy"]),BattleDataRef.MAX_ENERGY]
-	for j in energy.size(): energy[j].visible=j<int(snap["energy"])
+	update_meter(int(snap.energy))
+
+func update_meter(amount):
+	if amount==star_count: return
+	var previous=star_count
+	star_count=amount
+	for j in energy.size():
+		var star=energy[j]
+		star.visible=j<amount
+		star.get_parent().get_node("Halo%d"%j).visible=star.visible
+		if j>=previous and star.visible:
+			star.scale=Vector2.ZERO
+			var tw=star.create_tween()
+			tw.tween_interval(j*.075)
+			tw.tween_property(star,"scale",Vector2.ONE,.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if glow and glow.is_valid(): glow.kill()
+	end_button.self_modulate=Color.WHITE
+	if amount==0:
+		glow=end_button.create_tween().set_loops()
+		glow.tween_property(end_button,"self_modulate",Color(1.18,1.18,1.32),.65)
+		glow.tween_property(end_button,"self_modulate",Color.WHITE,.65)
+
+func update_intent():
+	var eng=game.battle_engine
+	for child in intent_panel.get_children(): child.queue_free()
+	var mv=eng.get_enemy_intent()
+	var x=10
+	for part in mv.icons:
+		glyph(intent_panel,part[0],x,9,34)
+		var w=maxi(26,bold.get_string_size(part[1],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+10)
+		label(intent_panel,part[1],x+34,0,w,53,17,INK,true)
+		x+=34+w
+	if x==10:
+		label(intent_panel,"持续效果",10,0,106,53,17,INK,true)
+		x+=106
+	intent_panel.size.x=x+10
+	intent_panel.add_theme_stylebox_override("panel",style("ffd6ba" if mv.heavy else "fff8e6",24,"ebbf70",2,5))
+	position_intent()
+
+func position_intent():
+	if not is_instance_valid(intent_panel) or not is_instance_valid(game.rival): return
+	var pos=game.camera.unproject_position(game.rival.global_position+Vector3.UP*2.76)
+	intent_panel.position=Vector2(clampf(pos.x-intent_panel.size.x*.5,20,1260-intent_panel.size.x),clampf(pos.y-65,171,330))
+
+func record_actions(res):
+	for beat in res.get("beats",[]):
+		var parts=[]
+		if beat.beat_type=="action": parts.append(beat.actor_name+" · "+beat.skill_name)
+		for ev in beat.events:
+			var who="我方" if ev.side=="player" else "对方"
+			match ev.type:
+				"hit":
+					if ev.hp_dmg: parts.append(who+"生命 −%d"%ev.hp_dmg)
+					if ev.shield_dmg: parts.append(who+"格挡 −%d"%ev.shield_dmg)
+				"shield": parts.append(who+"格挡 +%d"%ev.amount)
+				"popup": parts.append(who+ev.text)
+		var line=""
+		for part in parts:
+			if bold.get_string_size(line+"  "+part,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>625:
+				battle_log.append(line)
+				line=""
+			line+=("  " if line else "")+part
+		if line: battle_log.append(line)
 
 func duel_update(msg, animate_bars:bool=false):
 	var eng=game.battle_engine
 	var pu=eng.player
 	var eu=eng.enemy
 	apply_snapshot(eng._snapshot(),animate_bars)
-
-	if eng.finished:
-		intent.text="捕获成功" if eng.captured else ("挑战成功" if eng.won else "挑战结束")
-		intent_sub.text=""
-	elif pu.hp<=0:
-		intent.text="请选择下一只星灵"
-		intent_sub.text="本次换宠免费"
-	else:
-		var mv=eng.get_enemy_intent()
-		intent.text="第 %d 轮  ·  "%(eng.turn+1)+(mv.name if mv.name else "持续伤害")
-		intent_sub.text=mv.desc+"\n预计剩余生命 %d  ·  普通命中  ·  点看明细"%mv.hp
-		intent_panel.add_theme_stylebox_override("panel",style("ffe0c4" if mv.heavy else "fff7dd",22,"ffffff",2,5))
-	report.text=msg
+	battle_log.append(msg)
+	round_btn.text="第 %d 回合   ≡"%(eng.turn+1)
+	if not eng.finished and pu.hp>0: update_intent()
+	intent_panel.visible=not eng.finished and pu.hp>0
 	end_button.disabled=eng.finished or pu.hp<=0
-	swap_button.text="换宠  1 能" if pu.hp>0 else "免费换宠"
+	end_button.text="请换宠" if pu.hp<=0 else "结束回合"
+	swap_button.get_node("Cost").visible=pu.hp>0
 	swap_button.disabled=not eng.party.keys().any(func(id): return eng.can_switch(id))
 	catch_button.disabled=not eng.can_item("ball1")
+	for btn in [swap_button,catch_button]: btn.modulate.a=.75 if btn.disabled else 1.
+	if game.opening_duel:
+		catch_button.disabled=true
+		catch_button.modulate.a=.75
 	for idx in skill_btns.size():
 		var sk=pu.skills[idx]
-		var btn=skill_btns[idx]
-		btn.disabled=not eng.can_cast(idx)
 		if not sk.key: continue
+		var btn=skill_btns[idx]
+		var usable=eng.can_cast(idx)
+		btn.disabled=game.busy
+		btn.modulate=Color.WHITE if usable else Color(.72,.79,.84,.84)
 		var value=btn.get_node("Value")
 		var text=eng.preview_text(pu,eu,sk)
 		if sk.key in pu.spent: text="本场已用"
@@ -747,62 +914,61 @@ func duel_update(msg, animate_bars:bool=false):
 		var raw=roundi(sk.scale*pu.atk)
 		var actual=eng.damage(pu,eu,sk)
 		var tone=INK
-		if not btn.disabled:
+		if usable:
 			if actual>raw or (eng.guard_value(pu,sk)>0 and pu.statuses.has("tough")): tone="007344"
 			elif actual<raw: tone="b62c28"
 		value.add_theme_color_override("font_color",Color(tone))
 
-func result(victory,_full,fresh):
+func result(victory,_full,_fresh):
 	banner_panel.hide()
-	var p=modal(710,394)
-	var gold=fresh and game.payout.begins_with("金色")
-	var disk=panel(p,293,18,124,124,"ffd064" if gold else "cfeada",62)
-	portrait(disk,game.opponent,8,8,108)
-	if gold:
-		disk.pivot_offset=Vector2(62,62)
-		disk.scale=Vector2.ONE*.2
-		disk.create_tween().tween_property(disk,"scale",Vector2.ONE,.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		game.chime(1568)
-	label(p,"捕获了"+pet_name(game.opponent) if fresh else ("战斗胜利" if victory else "暂时撤退"),0,141,710,42,27,"b66a14" if gold else INK,true)
-	label(p,game.payout,18,185,674,120,16,INK,true)
-	button(p,"返回探索",206,314,298,54,game.return_home,MINT,WHITE,18)
+	battle.hide()
+	if game.opening_duel:
+		var p=modal(690,396)
+		var head=panel(p,18,18,654,116,"203c52",22,"f2c76b",2)
+		var disk=panel(head,20,12,92,92,"ffe5bd",46,"fff6df",3)
+		portrait(disk,15,4,4,84)
+		var title_txt:="居然挡住了剑羽狼！" if victory else "小剑收起了剑意"
+		label(head,title_txt,132,12,500,46,28,"ffdc9a",true,0)
+		label(head,"王城门前初战   ·   对手  剑羽狼 Lv.30",132,58,500,36,18,"edf7f6",true,0)
+		var box=panel(p,24,152,642,138,"f6efdd",18,"dfd2b5",2)
+		var talk:=Label.new()
+		rect(talk,box,22,16,598,106)
+		talk.text=("「有两下子！不过前面王城里强者如云，你和王奇奇先去风铃小镇再历练稳妥些。」" if victory else "「看吧——用不了两回合就得让人抬回诊所！\n王城还不是现在能硬闯的地方。先回风铃小镇历练，攒些金币、收服几位伙伴，等你变强了再来挑战我！」")
+		talk.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		talk.add_theme_font_override("font",font)
+		talk.add_theme_font_size_override("font_size",18)
+		talk.add_theme_color_override("font_color",Color(INK))
+		button(p,"前往风铃小镇",205,310,280,60,game.finish_opening_duel,GOLD,INK,20)
+		p.pivot_offset=p.size*.5
+		p.scale=Vector2.ONE*.92
+		p.create_tween().tween_property(p,"scale",Vector2.ONE,.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return
+	if victory and not game.battle_rewards.is_empty():
+		preload("res://ui/victory.gd").show(self)
+		return
+	var preview=game.battle_engine.preview
+	var p=modal(650,346)
+	var head=panel(p,15,15,620,111,"203c52",22,"eec68c",2)
+	var disk=panel(head,19,10,91,91,"ffe5bd",46,"fff6df",3)
+	portrait(disk,game.chosen,4,4,83)
+	var title="战斗失败" if not victory else "试演胜利"
+	if preview and not victory and not game.retreated: title="试演惜败"
+	label(head,title,130,12,460,48,29,"ffdc9a",true,0)
+	var reason="主动撤退" if game.retreated else ("试演结束" if preview else "全队倒下")
+	label(head,reason+"   ·   对手  "+pet_name(game.opponent),131,60,458,34,18,"edf7f6",true,0)
+	label(p,game.payout,20,143,610,46,21,MINT,true)
+	var note="本场试演不会改变队伍状态。" if preview else "没有获得经验和金币，也没有扣除金币。"
+	label(p,note,20,191,610,34,17,INK,false)
+	button(p,"返回探索",186,257,278,60,game.return_home,MINT,WHITE,20)
+	p.pivot_offset=p.size*.5
+	p.scale=Vector2.ONE*.92
+	p.create_tween().tween_property(p,"scale",Vector2.ONE,.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-func bell_icon(parent):
-	var n=rect(Control.new(),parent,15,13,50,50)
-	n.draw.connect(func():
-		n.draw_circle(Vector2(25,25),24,Color("e99b41"))
-		n.draw_circle(Vector2(25,25),21,Color("ae512d"))
-		n.draw_circle(Vector2(25,35),4,Color("ffe394"))
-		n.draw_circle(Vector2(25,22),10,Color("ffcf5a"))
-		n.draw_circle(Vector2(25,12),3,Color("fff8cc"))
-		n.draw_colored_polygon(PackedVector2Array([Vector2(15,21),Vector2(35,21),Vector2(38,32),Vector2(12,32)]),Color("ffcf5a"))
-		n.draw_line(Vector2(13,32),Vector2(37,32),Color("fff6ce"),2.5,true)
-		n.draw_line(Vector2(20,20),Vector2(18.7,26),Color("fff6ce"),2.5,true)
-	)
+func quest_text(_count,_done,_dark):
+	tasks.refresh(game)
 
-func quest_text(count,done,dark):
-	if done:
-		quest.text="        风灯节    ·    切换到"+("白天" if dark else "夜晚")
-	elif count==3:
-		quest.text="         风铃已集齐   ·   去点灯"
-	else:
-		quest.text="         找回风铃    %d / 3    ›"%count
-
-func journal(items):
-	var page=modal(618,434)
-	label(page,"风灯节的邀请",39,26,380,51,27,INK,true,0)
-	button(page,"返回",475,29,105,44,game.close_book,NAVY,WHITE)
-	label(page,"昨夜的风吹散了三枚风铃。找齐后，去风车旁的星星路牌点灯。",39,86,554,35,16,"4f6b72",false,0)
-	for i in 3:
-		var y=142+62*i
-		var row=panel(page,36,y,546,54,"e9edd6" if i in items else "f5e6c7",14)
-		label(row,["睡莲池边的风铃","研究所门前的风铃","东边花丛的风铃"][i],21,0,271,54,18,INK,true,0)
-		var go=button(row,"已拾取" if i in items else "带我去",405,6,133,42,game.track.bind(i),MINT,WHITE,16)
-		go.disabled=i in items
-	label(page,"奖励    伙伴星冠  ·  昼夜切换",40,342,340,53,17,"986233",true,0)
-	var finish=button(page,"去点亮风灯",412,342,170,54,game.track.bind(3))
-	finish.disabled=items.size()!=3
-
+func journal(_items):
+	tasks.open(self)
 
 func popup_number(side,word,tone,delay,y_off=0.0,big=false):
 	var fsize=46 if big else (32 if word.length()>5 else 40)

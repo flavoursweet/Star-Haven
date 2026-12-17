@@ -61,7 +61,7 @@ func advance(expected,npc,r):
 			"xp": learned=r.gain(r.captain(),rewards[key])
 			_: r.stock[key]=r.stock.get(key,0)+rewards[key]
 	stage+=1
-	var line="你瞄了一眼果子上的日期，今天早上刚摘的。" if expected==PAYMENT else "小莹把体验券塞进你手里，叮嘱你收好。"
+	var line="你接过来翻看了一圈，果皮亮堂堂的压根没磕碰。" if expected==PAYMENT else "小莹把体验券塞进你手里，叮嘱你收好。"
 	if learned: line+="\n%s 升级  ·  %s"%[r.D.SPEC[r.captain().kind][0],learned]
 	return line
 

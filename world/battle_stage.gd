@@ -19,7 +19,7 @@ const ARENA_POS := Vector3(0.0, 96.0, 118.0)
 const FIGHTER_LOCAL := Vector3(-4.6, 0.08, 0.2)
 const RIVAL_LOCAL := Vector3(4.6, 0.08, 0.2)
 const HERO_LOCAL := Vector3(-7.45, 0.04, 1.55)
-const PET_SCALE := 1.12
+const PET_SCALE := 1.456
 
 var root: Node3D
 var arena_mat: ShaderMaterial
@@ -850,7 +850,7 @@ func _make_throw_satchel(art) -> Node3D:
 
 
 ## Intro Summon Sequence (~2.08s): Close-up hero wind-up -> high glowing backpack arc -> magic pillar burst -> pet leaps out!
-func play_intro_summon(art, chosen_id: int) -> float:
+func play_intro_summon(art, chosen_id: int, swapping: bool=false) -> float:
 	if not is_instance_valid(root) or not is_instance_valid(fighter):
 		return 0.0
 	intro_active = true
@@ -858,8 +858,8 @@ func play_intro_summon(art, chosen_id: int) -> float:
 	settlement_mode = ""
 	entry_progress = 1.0
 
-	# Rival hops proudly into position on the right side
-	if is_instance_valid(rival):
+	# Only the opening throw introduces both pets.
+	if not swapping and is_instance_valid(rival):
 		rival.position = RIVAL_LOCAL + Vector3(1.2, 1.35, 0.0)
 		rival.scale = Vector3.ONE * (PET_SCALE * 0.85)
 		var rtw := rival.create_tween()
@@ -1210,3 +1210,20 @@ func throw_ball(art,key):
 	tw.tween_property(ball,"scale",Vector3.ONE*2.3,.12)
 	tw.tween_property(ball,"scale",Vector3.ONE*.01,.16)
 	tw.tween_callback(ball.queue_free)
+
+
+func escape_ball(art):
+	var center=RIVAL_LOCAL+Vector3.UP*1.15
+	_spawn_shockwave(center,"ff9566",.15,2.6,.42,true)
+	_spawn_shockwave(center,"fff4c4",.35,2.3,.32,false)
+	for i in 12:
+		var angle=TAU*i/12.
+		var spark=art.star(root,center,.18,"!ffad57" if i%2 else "!fff1b8")
+		var dest=center+Vector3(cos(angle)*1.6,sin(angle)*1.18+.4,.5)
+		var tw=spark.create_tween().set_parallel()
+		tw.tween_property(spark,"position",dest,.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(spark,"scale",Vector3.ONE*.01,.26).set_delay(.18)
+		tw.chain().tween_callback(spark.queue_free)
+	var jump=rival.create_tween()
+	jump.tween_property(rival,"position:y",RIVAL_LOCAL.y+.75,.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	jump.tween_property(rival,"position:y",RIVAL_LOCAL.y,.27).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)

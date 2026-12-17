@@ -58,12 +58,20 @@ func run():
 	check(learner.level==5 and learner.xp==26,"fruit carry")
 	learner.hp=1
 	j.gold=0
-	r.treat(learner)
-	check(learner.hp==ceili(D.get_pet(9,5).hp*.5),"aid")
-	var cost=r.fee(learner)
-	j.gold=cost
-	r.treat(learner)
-	check(r.fee(learner)==0 and j.gold==0,"clinic")
+	p.hp=0
+	j.gold=4
+	r.treat_all()
+	check(learner.hp==1 and p.hp==0 and j.gold==4,"no free healing")
+	j.gold=10
+	r.treat_all()
+	check(not r.needs_treatment() and j.gold==5,"one fee heals team and storage")
+	r.treat_all()
+	check(j.gold==5,"no charge when full")
+	learner.hp=0
+	r.gain(learner,1)
+	check(learner.hp==0,"XP alone does not heal")
+	r.gain(learner,D.need(learner.level))
+	check(learner.hp==D.get_pet(9,learner.level).hp,"level restores fainted pet")
 	check(r.catch_chance("ball1",1,25)==85 and r.catch_chance("ball3",1,25)==95 and r.catch_chance("ball1",25,25)==10,"capture odds")
 	for lv in range(1,17):
 		var pet=r.capture(1,lv)
@@ -108,12 +116,19 @@ func run():
 	g.life.pages.close()
 	check(j.gold==15 and r.stock.ball1==6,"shop")
 	g.start_duel(1)
+	b.player.hp=3
+	g.retreat()
+	g.return_home()
+	check(r.captain().hp==3,"retreat retains HP")
+	g.start_duel(1)
+	check(b.player.hp==3,"carry into next battle")
 	r.spawn[1].quality=2
 	b.enemy.hp=1
 	r.rng.seed=123
 	r.stock.ball3=1
 	g.use_item("ball3")
 	check(g.mode=="result" and b.captured and r.stock.ball3==0,"captured")
+	check(r.captain().hp==D.get_pet(0,2).hp,"capture level up heals")
 	check(r.team.size()==2 and r.pets[2].q==2 and 1 in g.friends,"reveal")
 	g.return_home()
 	check(not g.wild_map[1].visible,"hidden temporarily")
@@ -139,16 +154,21 @@ func run():
 		check(b.energy==1 and not g.can_item("en1"),"one free potion per round")
 		g.end_turn()
 	check(b.turn==3 and b.potions==0 and b.energy==3 and r.stock.en1==1,"item cap")
+	b.player.hp=2
 	g.switch_pet(2)
 	check(g.chosen==1 and b.turn==3 and b.player.id==1,"stage swap")
 	b.enemy.hp=1
+	# Isolate XP from the random block left by the previous enemy combo.
+	b.enemy.shield=0
 	b.enemy.atk=1
 	g.act(0)
 	check(b.won and r.pets[2].level==2 and r.pets[3].xp==0,"participant XP")
 	g.return_home()
+	check(r.pets[1].hp==2,"no heal on victory without level")
 	g.preview_duel(12)
 	check(not g.can_item("ball1") and b.preview,"trial")
 	g.return_home()
+	check(r.pets[1].hp==2,"preview leaves HP unchanged")
 	var before_loss=j.gold
 	g.start_duel(13)
 	b.enemy.atk=999
@@ -165,7 +185,10 @@ func run():
 					break
 	check(g.mode=="result" and not b.won and j.gold==before_loss,"loss keeps coins")
 	g.return_home()
-	check(g.mode=="island" and r.team.all(func(id): return r.fee(r.pets[id])==0),"return at full HP")
+	check(g.mode=="island" and r.team.all(func(id): return r.pets[id].hp==ceili(D.get_pet(r.pets[id].kind,r.pets[id].level).hp*.5)),"half HP after wipe")
+	check(r.pets[4].hp==D.get_pet(3,5).hp,"healthy reserve stays healthy")
+	r.pets[1].hp=0
+	r.pets[4].hp=3
 	g.life.rooms.leave()
 	g.save_game()
 	g.queue_free()
@@ -176,6 +199,11 @@ func run():
 	await process_frame
 	check(g.growth.team==[1,2,3] and g.growth.pets[4].level==5 and g.growth.next_id==5,"reload roster")
 	check(g.growth.pets[2].q==2 and g.growth.stock.ball3==0 and g.growth.pets[2].level==2,"reload state")
+	check(g.growth.pets[1].hp==0 and g.growth.pets[4].hp==3,"HP survives reload")
+	g.life.journal.gold=8
+	g.training.service(3)
+	g.training.heal_all()
+	check(g.life.journal.gold==3 and not g.growth.needs_treatment(),"clinic button restores all")
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("GROWTH ",count," FAILED ",errors)
 	quit(1 if errors else 0)

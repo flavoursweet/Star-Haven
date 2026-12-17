@@ -72,7 +72,7 @@ func run():
 		g.act(0)
 		g.end_turn()
 		g.act(2)
-		check(s.stage==2 and j.gold==3 and r.fee(r.captain())==0,"first win")
+		check(s.stage==2 and j.gold==3 and r.captain().hp==r.D.get_pet(r.captain().kind,r.captain().level).hp,"first win")
 		g.return_home()
 	else:
 		quit(1)

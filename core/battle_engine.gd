@@ -290,6 +290,7 @@ func get_enemy_intent():
 	var names=[]
 	var desc=[]
 	var details=[]
+	var icons=[]
 	var events=[]
 	tick(b,events)
 	var tick_loss=player.hp-b.hp
@@ -298,13 +299,19 @@ func get_enemy_intent():
 		if not b.hp or not a.hp: break
 		names.append(sk.name)
 		desc.append(preview_text(a,b,sk))
+		var icon="hit" if sk.hits else sk.key
+		var text=desc.back().trim_prefix("伤害").trim_prefix("格挡")
+		icons.append([icon,text if text else sk.name])
 		var hp_before=b.hp
 		var before=b.shield
 		_apply_action(a,b,sk,events,true)
 		details.append("%s    %s    格挡抵消 %d    扣血 %d"%[sk.name,desc.back(),before-b.shield,hp_before-b.hp])
+	var guard_before=a.shield
 	enemy_guard(a,events)
-	if a.id==0 and a.shield>0: desc.append("格挡+2")
-	return {"details":details,"tick_loss":tick_loss,"name":" → ".join(names),"desc":"  /  ".join(desc),"est_dmg":player.hp-b.hp,"heavy":b.hp==0,"hp":b.hp}
+	if a.shield>guard_before:
+		desc.append("格挡+2")
+		icons.append(["guard","+2"])
+	return {"icons":icons,"details":details,"tick_loss":tick_loss,"name":" → ".join(names),"desc":"  /  ".join(desc),"est_dmg":player.hp-b.hp,"heavy":b.hp==0,"hp":b.hp}
 
 func check_end():
 	var alive=party.values().any(func(u): return u.hp>0)

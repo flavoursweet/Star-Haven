@@ -168,10 +168,10 @@ func talk(npc_idx:int, room_id:int=0, message:String=""):
 	var p=page(700,400)
 	ui.label(p,"%s  ·  %s"%[npc["name"],npc["spot"]],32,20,470,48,26,INK,true,0)
 	var card=ui.panel(p,28,84,644,142,"f2ead6",20,"ded0b1",1)
-	paragraph(card,"咳，我只是顺手把琴谱抄给你。敲错也没事，我就在这儿。",24,22,596,100,18,INK)
+	paragraph(card,"呐，琴谱给你抄了一份放这儿了。自个儿对照着敲，别敲得满镇鸡飞狗跳就行。",24,22,596,100,18,INK)
 
 	if room_id==3:
-		var hint="风灯点亮后，夜晚才能奏响三铃。" if not g.night else ("已唤醒星灯狸，夜里去钟楼附近看看吧。" if data.melody else "试试按「星 → 月 → 日」顺序敲响三铃："+"  ".join(tune))
+		var hint="风灯点亮后，夜晚才能奏响三铃。" if not g.night else ("夜曲已经响过，听说星灯狸半夜会在钟楼附近现身，天黑后去转转吧。" if data.melody else "试试按「星 → 月 → 日」顺序敲响三铃："+"  ".join(tune))
 		ui.label(p,message if message else hint,30,240,640,36,16,TEAL,true)
 		for k in 3:
 			ui.button(p,["日铃","星铃","月铃"][k],44+k*214,292,184,64,ring.bind(k),["ffc958","9cdbd2","b6cdeb"][k],INK).disabled=not g.night or data.melody
@@ -189,7 +189,7 @@ func ring(k):
 		tune.clear()
 		life.get_ref().refresh()
 		g.save_game()
-		talk(2,3,"星灯狸回应了夜曲！夜里去钟楼附近找它吧。")
+		talk(2,3,"星灯狸回应夜曲啦！夜里去钟楼附近找它吧。")
 	else:
 		talk(2,3)
 
@@ -218,30 +218,30 @@ var task_button
 var story
 const LINES={
 	0:[
-		"经验果特价，三十金币。姑娘，来一个？",
-		["原价多少？","能赊账吗？"],
-		["也是三十。特地给你报个价，简称特价。","能啊，梦里随便赊。醒了记得来结账。"],
-		"哎，你有星灵！仓库那只桃桃兔，净挑甜的啃。帮我赶走它，给你二十。"],
+		"经验果今天特价，四十金币，姑娘来一颗不？",
+		["四十金币也太贵了，你这经验果是金子做的？","能先赊账吗？"],
+		["原价五十金币，经验果成本都多少了。看你这个穷酸样就卖你三十吧！","想得美，梦里啥都能赊，睡醒记得把钱送来。"],
+		"哎，你有星灵！这附近的桃桃兔净挑甜果子啃。你帮我赶走它我就给你二十金币。"],
 	2:[
-		"好家伙，少吃两颗果子，省下的钱够付你工钱了。",
+		"行啊，这么快就赶走了。",
 		["说好二十，一枚不能少。","下回还找我啊！"],
-		["数两遍了！拿着，再给你俩球，别说我小气。","行，先给你俩球。下回连兔子一块儿带回来。"],
-		"这颗果子也拿走，快过期了。研究所的小莹正缺人手，你去问问。"],
+		["数两遍啦！拿着，再给你俩星灵球，别说我抠门。","行嘞，下次给你打折！"],
+		"这颗果子磕了点皮不好卖，也给你吧。研究所的小莹是倒卖星灵的，不知道她还缺不缺人手，你要缺钱的话可以问问她。"],
 	3:[
-		"今天发工资。交完房租，买完星灵饲料，还剩八个金币。",
-		["好歹还有八个。","你手上那张是彩票？"],
-		["现在剩三个了。另五个变成了一个梦想。","嘘！等中了头奖，我就把早上叫我起床的铃羽雀也送去度假。"],
-		"帮我把这包票纸送到镇东的「明天就发财」吧。带回收条，四十金币归你。"],
+		"今天总算发工资了！",
+		["听说你这里可以买卖星灵，你这里还缺人手吗","你手上那张是彩票吗？"],
+		["我跟你说，倒卖星灵这一行并不是什么发家致富的方法。我现在每天都寄希望于买彩票挣大钱。","没错，每天买一张，总有一天能中的。真要中了头奖，我头一件事就是把工作辞了！"],
+		"帮我把这包票纸送到「明天就发财」彩票店吧，我现在没有时间。老板签了收条带回来，四十金币归你。"],
 	4:[
-		"小莹托你送来的？正好，店里的票纸用完了。来，给你盖个章。",
-		["她真中过奖吗？","这票上怎么还有爪印？"],
-		["中过一枚。她说那是辞职路上的第一桶金。","桃桃兔踩的。小莹说印上去讨个好彩头。"],
-		"收条拿好。先回去领工钱吧，买不买彩票都不耽误交差。"],
+		"小莹让你送来的？来得正巧，店里票纸刚用见底。稍等，给你盖个章。",
+		["她以前真中过奖吗？","这纸上怎么还有个爪印？"],
+		["中过一回，一块钱！她当时差点把工牌扯了，算完房租又老实回去上班了。","路上被桃桃兔踩了一脚，小莹非说这叫招财印，擦都舍不得擦。"],
+		"收条拿稳。先回去找小莹吧，买不买彩票都不耽误交差。"],
 	5:[
-		"收条给我，工钱给你。还有张店里送的体验券，我忍住没用！",
-		["中了头奖请你吃饭。","你要是真发财了呢？"],
-		["我要吃两碗面，一碗加蛋，一碗也加蛋。","先睡到自然醒。再给咱俩一人买栋房，门口种满经验果。"],
-		"券去镇东店里用就行。我先回去干活了，今天的梦做到这儿。"]
+		"收条拿回来啦？这是给你的金币。还有张老板塞的体验券，我死活忍住没刮，送你啦。",
+		["真中头奖请你吃大餐。","你要是真发财了呢？"],
+		["行。","那我高低得去王城买个大房子，每天躺平不上班，再养几只星灵，嘿嘿.."],
+		"体验券去彩票店用就行。我继续埋头干活啦，白日梦今天就做到这儿。"]
 }
 
 func _item_child_holder(btn:Control)->Control:
@@ -256,14 +256,8 @@ func refresh_story():
 		task_button.text="主线  ·  "+story.OBJECTIVES[story.stage]
 
 func tracker():
-	if g.mode not in ["island","town_page"]: return
-	var s=story.stage
-	var p=page(740,360)
-	ui.label(p,"第一章   /   先挣他一个亿",34,20,544,46,24,INK,true,0)
-	var card=ui.panel(p,32,86,676,150,"f2ead6",18)
-	ui.label(card,"兜里比脸还干净" if s<3 else "打工是不可能打工的",24,10,620,38,18,TEAL,true,0)
-	paragraph(card,story.OBJECTIVES[s]+"\n"+["先到红棚下问问，有没有能挣钱的活。","到镇上找桃桃兔。图鉴里的试演不计入任务。","桃桃兔已经离开仓库，回果香集市结账吧。","研究所里外都能找到她。","点击店内老板交货，买不买彩票都可以。","收条盖好章了，回研究所找小莹。","去镇东试试体验券，或继续探索风铃小镇。"][s],24,48,625,90,18)
-	ui.button(p,"前往彩票店" if s==story.DONE else "带我过去",213,265,314,57,track_story,GOLD,INK,19)
+	if g.mode=="town_page": close()
+	g.open_quest()
 
 func track_story():
 	close()
@@ -305,10 +299,10 @@ func xiaojian_talk():
 	ui.label(p,"风铃东广场   /   剑羽少侠  ·  小剑",34,18,690,48,22,TEAL,true,0)
 	character(p,6)
 	ui.label(p,"小剑",308,68,260,44,26,INK,true,0)
-	paragraph(p,"剑要快，心要定。我身边这只剑羽狼，最擅长在风里借翼化剑，接得住它一招「苍羽剑舞」的对手可不多。",308,116,562,92,20)
+	paragraph(p,"出剑讲究个稳准狠。我这搭档剑羽狼使一手「苍羽剑舞」，风都要被它劈开，敢不敢上场碰几招？",308,116,562,92,20)
 	var badge_box=ui.panel(p,308,218,562,116,"f2ead6",18,"dcd0b0",2)
 	ui.portrait(badge_box,15,12,8,98)
-	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.10）",124,14,420,30,19,INK,true,0)
+	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.30）",124,14,420,30,19,INK,true,0)
 	ui.label(badge_box,"剑系  ·  特性：剑心澄明（暴击率 +10%）",124,46,420,26,15,TEAL,true,0)
 	ui.label(badge_box,"专属技：苍羽剑舞（二连击 · 易伤 2 轮）",124,74,420,26,15,"8c4e18",false,0)
 	ui.button(p,"切磋 · 剑羽狼",588,354,270,56,func():
@@ -328,15 +322,15 @@ func conversation(n,step=0,choice=0):
 	if active:
 		var lines=LINES[s]
 		text=lines[step] if step!=2 else lines[2][choice]
-	elif n==0 and s==story.DELIVERY: text="镇东那家，找老板拿收条，别忘了啊。"
+	elif n==0 and s==story.DELIVERY: text="别忘了找彩票店老板签收条哈！"
 	elif n==0 and story.last>=0:
-		text=["头奖？！你还记得是谁带你去的吗？","一百金币？！这顿面我可要加俩蛋。","二十金币！够买不少饲料啦。","回本了！快收好。","跟我一样，一枚也是钱。","没事，咱俩又站在同一起跑线上了。"][story.last]
+		text=["真中头奖啦？！你可得请客啊。","一百金币？！","二十金币！","保本保本，快揣兜里！","跟我当年一个水平，一枚也是钱。","没事儿，咱俩明天继续老实打工挣钱！"][story.last]
 	ui.label(p,"你怎么回答？" if step==1 else who.name,308,88,545,47,26,INK,true,0)
 	if step==1:
 		for i in 2:
 			ui.button(p,text[i],307,151+i*72,560,59,conversation.bind(n,2,i),GOLD if i==0 else TEAL,PAPER if i else INK,19)
 		return
-	paragraph(p,text,309,133,546,127,22)
+	paragraph(p,text,309,133,546,158,22)
 	if active:
 		if step==3:
 			ui.button(p,["接下差事","","领工钱","接下送货","交货取收条","交收条领钱"][s],588,310,270,60,complete.bind(s,n),GOLD,INK,19)
@@ -349,10 +343,14 @@ func conversation(n,step=0,choice=0):
 func complete(s,n):
 	var result=story.advance(s,n,g.growth)
 	if result=="": return
-	if not g.save_game(): result+="\n未能保存，请检查磁盘空间。"
+	var saved=g.save_game()
+	if not saved: result+="\n未能保存，请检查磁盘空间。"
 	refresh_story()
 	g.chime(880)
 	var paid=s in story.REWARDS
+	if saved and not paid:
+		close()
+		return
 	var h=436 if paid else 358
 	var p=page(756,h)
 	ui.label(p,("领取奖励" if paid else "差事进展")+"   /   "+data.NPCS[n].name,32,18,530,47,23,TEAL,true,0)
@@ -381,24 +379,74 @@ func reward_info(hint,key):
 		"ticket":"彩票体验券 · 到镇东的彩票店免费抽一次。"
 	}[key]
 
-func lottery(note=""):
+func lottery(note="",reveal=false):
 	if life.get_ref().rooms.index!=4: return
 	var p=page(812,536)
 	ui.label(p,"明天就发财   /   彩票柜台",32,17,600,50,25,"943e30",true,0)
 	var left=story.remaining(Time.get_date_string_from_system())
-	ui.label(p,"金币 %d     ·     体验券 %d     ·     今日还可买 %d / 5 张"%[data.gold,story.vouchers,left],35,74,733,38,18,TEAL,true,0)
+	var prize_gold=story.PRIZES[story.last][1] if reveal else 0
+	var balance=ui.label(p,"金币 %d     ·     体验券 %d     ·     今日还可买 %d / 5 张"%[data.gold-prize_gold,story.vouchers,left],35,74,733,38,18,TEAL,true,0)
 	for i in 6:
 		var prize=story.PRIZES[i]
 		var card=ui.panel(p,32+(i%2)*378,125+(i/2)*61,368,53,"ffde91" if i==0 else "f2ead6",14)
+		card.name="Prize%d"%i
 		ui.label(card,"%s     %d 金币"%[prize[0],prize[1]],15,0,223,53,17,INK,true,0)
 		ui.label(card,"%.2f%%"%(prize[2]/100.),226,0,123,53,16,TEAL,true,2)
-	ui.label(p,note if note else "即时开奖，可能未中奖。体验券不占购买次数。",26,316,760,63,19,"953c26",true)
-	ui.button(p,"使用体验券",35,395,350,60,buy_ticket.bind(true),TEAL,PAPER,19).disabled=story.vouchers<1
-	ui.button(p,"花 5 金币买一张",416,395,357,60,buy_ticket.bind(false),GOLD,INK,19).disabled=left<=0 or data.gold<5
+	var result=ui.label(p,note if note else "即时开奖，可能未中奖。体验券不占购买次数。",26,316,760,63,19,"953c26",true)
+	var voucher=ui.button(p,"使用体验券",35,395,350,60,buy_ticket.bind(true),TEAL,PAPER,19)
+	voucher.disabled=story.vouchers<1
+	var cash=ui.button(p,"花 5 金币买一张",416,395,357,60,buy_ticket.bind(false),GOLD,INK,19)
+	cash.disabled=left<=0 or data.gold<5
 	ui.label(p,"仅限游戏金币   ·   每天按设备本地日期重置   ·   不影响主线进度",33,469,741,39,15,INK)
+
+	if not reveal: return
+	voucher.disabled=true
+	cash.disabled=true
+	var winning=story.last
+	var target=p.get_node("Prize%d"%winning)
+	var ticket=ui.panel(p,118,316,576,63,"173854",16,"f1bd57",2)
+	Icons.put(ui,ticket,"ticket",14,5,52)
+	ui.label(ticket,"正在刮开彩票…",76,0,424,63,19,PAPER,true)
+	var strip=ui.panel(ticket,9,52,558,5,"fed069",2)
+	result.hide()
+	var tw=p.create_tween()
+	g.chime(523)
+	tw.tween_property(strip,"size:x",0.,.65).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		if not p.is_visible_in_tree(): return
+		ticket.hide()
+		result.show()
+		result.pivot_offset=result.size*.5
+		result.scale=Vector2.ONE*.7
+		balance.text="金币 %d     ·     体验券 %d     ·     今日还可买 %d / 5 张"%[data.gold,story.vouchers,left]
+		ui.panel(target,0,0,368,53,"00000000",14,TEAL if prize_gold else "947969",3)
+		g.chime(880 if prize_gold else 392)
+		if prize_gold:
+			for i in 8:
+				var side=1 if i>=4 else -1
+				var origin=391+side*207
+				var coin=Icons.put(ui,p,"gold",origin,343,28)
+				var t=coin.create_tween()
+				var dx=side*(18.+(i%4)*47.)
+				var height=22.+(i%3)*10.
+				t.tween_method(func(f):
+					coin.position=Vector2(origin+dx*sqrt(f),343-height*sin(f*PI)+17*f)
+					coin.modulate.a=1.-f
+				,0.,1.,.58)
+				t.tween_callback(coin.queue_free)
+	)
+	tw.tween_property(result,"scale",Vector2.ONE,.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		if not p.is_visible_in_tree(): return
+		g.chime(1319 if prize_gold else 294)
+		voucher.disabled=story.vouchers<1
+		cash.disabled=left<=0 or data.gold<5
+	)
 
 func buy_ticket(free):
 	if life.get_ref().rooms.index!=4 or g.mode!="town_page": return
-	var note=story.draw(data,Time.get_date_string_from_system(),free)
+	var today=Time.get_date_string_from_system()
+	var valid=story.vouchers>0 if free else (story.remaining(today)>0 and data.gold>=5)
+	var note=story.draw(data,today,free)
 	if not g.save_game(): note+="  ·  保存失败"
-	lottery(note)
+	lottery(note,valid and DisplayServer.get_name()!="headless")

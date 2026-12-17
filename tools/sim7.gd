@@ -52,11 +52,13 @@ func _initialize():
 			var k=1
 			for j in D.LEVELS:
 				if j!=15 and D.LEVELS[j]<=p.level and D.LEVELS[j]>D.LEVELS[k]: k=j
-			if fight(r,k):
+			var won=fight(r,k)
+			p.hp=b.player.hp
+			if won:
 				r.wins+=1
 				r.gain(p,D.reward(p.level,D.LEVELS[k]))
 				r.reroll(k,20)
-			r.recover_team()
+			elif p.hp<=0: r.revive_after_wipe()
 			if p.level>=16:
 				results.append(i+1)
 				break
