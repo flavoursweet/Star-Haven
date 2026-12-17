@@ -15,8 +15,6 @@ var rng=RandomNumberGenerator.new()
 var journal
 var wins=0
 var rotation=0
-var shift=-1
-var errands=0
 
 func setup(j):
 	journal=j
@@ -32,7 +30,7 @@ func available(k):
 
 func restore(c,old,selected):
 	if c.has_section_key("growth","pets"):
-		for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift","errands"]:
+		for key in ["pets","team","next_id","stock","spawn","wins","rotation"]:
 			set(key,c.get_value("growth",key,get(key)))
 		for k in D.LEVELS:
 			if not spawn.has(k): reroll(k,0)
@@ -46,7 +44,7 @@ func restore(c,old,selected):
 			if pets[uid].kind==selected: lead(uid)
 
 func store(c):
-	for key in ["pets","team","next_id","stock","spawn","wins","rotation","shift","errands"]:
+	for key in ["pets","team","next_id","stock","spawn","wins","rotation"]:
 		c.set_value("growth",key,get(key))
 
 func add(k,lv,q):

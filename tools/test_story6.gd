@@ -105,6 +105,11 @@ func run():
 	var other=s.get_script().new()
 	other.restore(c)
 	check(other.stage==6 and other.vouchers==0 and other.remaining(today)==0 and other.last==s.last,"reload")
+	for prize_index in 6:
+		s.last=prize_index
+		p.talk(0)
+		var labels=g.ui.overlay.get_child(-1).find_children("*","Label",true,false)
+		check(labels.any(func(lbl): return lbl.text=="白天上班，晚上送货……彩票能不能给我中个大奖。"),"daily dialogue after prize %d"%prize_index)
 	j.gold=0
 	s.draw(j,"tomorrow",false)
 	check(j.gold==0 and s.remaining("tomorrow")==5,"insufficient")

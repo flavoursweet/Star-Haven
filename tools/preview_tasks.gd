@@ -51,7 +51,7 @@ func run():
 	g.life.pages.complete(3,0)
 	g.life.pages.close()
 	g.ui.set_touch_mode(true)
-	g.growth.shift=4
+	g.life.journal.winter.phase=1
 	g.save_game()
 	t.tick(g,3.)
 	t.tick(g,3.)

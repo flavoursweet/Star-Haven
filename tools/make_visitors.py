@@ -130,16 +130,18 @@ def room(kind):
             for s in [-1,1]: box(s*.24,1.158,-2.1,.49,.1,.64,ivory,.105*s)
     save(["","field_lab","herbal_clinic","chime_loft"][kind])
 
-for k in (1,2,3): room(k)
-# Street wayfinding pylons, stamped with the paw crest.
-for k in range(3):
-    cyl(0,0,0,.34,.16,wood)
-    cyl(0,.16,0,.14,1.9,oak,.09)
-    for y in [.21,1.05,1.93]: cyl(0,y,0,.17,.08,gold)
-    emblem(0,1.54,.05,.525,[mint,red,blue][k])
-    bell(0,2.18,0,.19)
-    flowerbox(0,0,.13,.81)
-    save("crest_%d"%k)
+winter_only = '--winter' in sys.argv
+if not winter_only:
+    for k in (1,2,3): room(k)
+    # Street wayfinding pylons, stamped with the paw crest.
+    for k in range(3):
+        cyl(0,0,0,.34,.16,wood)
+        cyl(0,.16,0,.14,1.9,oak,.09)
+        for y in [.21,1.05,1.93]: cyl(0,y,0,.17,.08,gold)
+        emblem(0,1.54,.05,.525,[mint,red,blue][k])
+        bell(0,2.18,0,.19)
+        flowerbox(0,0,.13,.81)
+        save("crest_%d"%k)
 
 
 P=pets.PartBuilder
@@ -194,13 +196,70 @@ def ranger():
         oval(h,.258*s,1.59,.297,.074,.038,.028,"ff9987")
         oval(h,.422*s,1.588,0,.079,.106,.064,skin)
     sweep(h,[(-.054,1.586,.373),(0,1.564,.375),(.054,1.586,.373)],[.01,.014,.009],wood)
+    if winter_only:
+        h=P("Straw"); parts.append(h)
     h.ellipsoid((0,2.075,0),(.627,.072,.604),"eea449",u_seg=32)
     h.ellipsoid((0,2.098,0),(.576,.291,.526),"ffc45a",u_seg=30)
     sweep(h,[(0,2.106,0),(0,2.16,0),(0,2.206,0)],[(.583,.538),(.578,.531),(.548,.506)],[teal,mint])
     for i in range(3):
         h.leaf_blade((.39,2.147,.367),(.491+.108*i,2.561-.106*i,.31),.084,.027,["159787",ivory,red][i],shine,.12)
     oval(h,.426,2.167,.389,.087,.082,.075,gold)
-    pets.export_pet("BellRanger",parts,"ranger.glb")
+    if winter_only:
+        winter(parts)
+        pets.export_pet("WinterRanger",parts,"winter.glb")
+    else:
+        pets.export_pet("BellRanger",parts,"ranger.glb")
+
+def winter(parts):
+    white="fff6df"; berry="d32b42"; pine="127360"; ice="73d7fe"
+    def piece(name):
+        part=P(name)
+        parts.append(part)
+        return part
+    def snow(p,x,y,z,r):
+        for i in range(3):
+            oval(p,x,y,z,.009,r,.008,white,i*pi/3)
+        oval(p,x,y,z,.015,.015,.012,"fff5a0")
+    hat=piece("Santa")
+    sweep(hat,[(0,2.04,-.03),(0,2.26,-.04),(.08,2.44,-.05),(.32,2.56,-.05),(.53,2.44,0),(.59,2.29,.05)],
+          [(.55,.51),(.49,.46),(.35,.32),(.20,.19),(.12,.12),(.04,.04)], [berry,"e63740",berry,"ba1c39",berry])
+    for i in range(22):
+        a=tau*i/22
+        oval(hat,.50*cos(a),2.095,.465*sin(a)-.035,.11,.103,.106,white)
+    oval(hat,.61,2.26,.05,.154,.154,.154,white)
+    oval(hat,-.12,2.286,.407,.061,.065,.035,gold)
+    scarf=piece("Ice")
+    oval(scarf,0,1.295,0,.421,.163,.409,ice)
+    oval(scarf,0,1.248,0,.408,.124,.411,"51b7ec")
+    for side in [-1,1]:
+        x=side*.16
+        y=.82 if side<0 else .94
+        sweep(scarf,[(x,1.26,.328),(x,1.10,.33),(x*1.26,y,.36),(x*1.29,y-.04,.37)],
+              [(.106,.062),(.104,.057),(.11,.055),(.114,.056)],[ice,ice,white])
+        snow(scarf,x*1.16,y+.09,.414,.063)
+        for i in range(5): oval(scarf,x*1.29+.038*(i-2),y-.058,.37,.012,.043,.015,white)
+    snow(scarf,0,1.275,.416,.068)
+    knit=piece("Jumper")
+    sweep(knit,[(0,y,0) for y in [.53,.59,.65,.72,.95,1.19,1.29]],
+          [(.401,.319),(.416,.326),(.41,.326),(.393,.31),(.342,.311),(.358,.284),(.25,.21)],
+          [pine,white,berry,berry,berry,pine])
+    for i in range(-3,4):
+        a=i*.38
+        oval(knit,.386*sin(a),.709,.316*cos(a),.024,.028,.024,white)
+    for i in range(3):
+        y=.86+i*.072
+        for s in [-1,1]: oval(knit,.05*s,y,.319,.109-.02*i,.035,.02,pine,s*.46)
+    oval(knit,0,1.07,.32,.035,.035,.018,gold)
+    for s,side in [(-1,"L"),(1,"R")]:
+        glove=piece("Mitten"+side)
+        oval(glove,s*.43,.736,.044,.128,.156,.138,white)
+        oval(glove,s*.367,.747,.15,.063,.083,.064,white)
+        oval(glove,s*.423,.837,.035,.145,.054,.15,"e9bb84")
+        oval(glove,s*.43,.744,.18,.033,.029,.012,berry)
+        sleeve=piece("Sleeve"+side)
+        sweep(sleeve,[(s*.269,1.24,0),(s*.37,1.1,0),(s*.413,.893,.025),(s*.422,.844,.032),(s*.427,.803,.038)],
+              [.10,.156,.149,.143,.134],[berry,berry,white,pine])
+
 
 def guest(k):
     pets.clear_scene()
@@ -303,5 +362,6 @@ def guest(k):
     pets.export_pet("Visitor%d"%k,parts,"pet_%d.glb"%(4+k))
 
 ranger()
-for k in range(4): guest(k)
+if not winter_only:
+    for k in range(4): guest(k)
 

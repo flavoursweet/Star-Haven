@@ -358,7 +358,8 @@ func world_map_modal():
 		r_landmark.text=r["landmark"]
 		r_atmos.text=r["atmosphere"]
 		r_dungeon.text=r["future_dungeons"]
-		tp_btn.text="传送至「%s」实景探索"%r["name"]
+		tp_btn.disabled=game.castle_locked(r.id)
+		tp_btn.text="通过小剑考核后开放" if tp_btn.disabled else "传送至「%s」实景探索"%r["name"]
 
 	map_view.region_selected.connect(update_detail)
 	update_detail.call(WorldLayoutData.get_region(game.current_region_id))
@@ -843,6 +844,9 @@ func update_intent():
 	for child in intent_panel.get_children(): child.queue_free()
 	var mv=eng.get_enemy_intent()
 	var x=10
+	if eng.gate and eng.intent.size()==1 and eng.intent[0].key=="sword_plume":
+		label(intent_panel,"苍羽剑舞",x,0,88,53,18,"136399",true)
+		x+=88
 	for part in mv.icons:
 		glyph(intent_panel,part[0],x,9,34)
 		var w=maxi(26,bold.get_string_size(part[1],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+10)
@@ -919,9 +923,105 @@ func duel_update(msg, animate_bars:bool=false):
 			elif actual<raw: tone="b62c28"
 		value.add_theme_color_override("font_color",Color(tone))
 
+func gate_result(won):
+	if won:
+		chapter1_victory_cg()
+		return
+	var box=modal(718,434)
+	var header=panel(box,20,18,678,106,NAVY,22,"ffdb89",2)
+	portrait(header,15,20,7,92)
+	var title="已撤退" if game.retreated else "考核未通过"
+	label(header,title,129,9,524,49,29,"ffdb88",true,0)
+	label(header,"小剑  ·  剑羽狼   Lv.%d"%game.battle_engine.enemy.level,130,58,486,35,18,WHITE,true,0)
+	label(box,"保留剩余生命，可随时再挑战。" if game.retreated else "出战队伍已免费恢复全部生命",32,164,654,51,24,MINT,true)
+	label(box,"半血时剑羽狼获得 10 格挡，攻击 +2。留意下一轮的苍羽剑舞。",20,224,678,42,17,INK,true)
+	if not game.gate_saved: label(box,"存档失败，请先返回小镇检查存档。",25,315,668,31,16,"ae4131",true)
+	button(box,"返回小镇",50,354,280,57,game.return_home,MINT,WHITE,19)
+	button(box,"再次挑战",350,354,318,57,game.retry_gate,GOLD,INK,19)
+
+func chapter1_victory_cg():
+	for child in overlay.get_children(): child.queue_free()
+	overlay.show()
+	var root_cg=rect(ColorRect.new(),overlay,0,0,1280,720)
+	root_cg.color=Color("0d1828")
+	root_cg.mouse_filter=Control.MOUSE_FILTER_STOP
+	var stage=rect(Control.new(),root_cg,0,0,1280,720)
+	stage.clip_contents=true
+	stage.mouse_filter=Control.MOUSE_FILTER_STOP
+	var cg_tex=rect(TextureRect.new(),stage,0,0,1280,720)
+	cg_tex.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	cg_tex.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cg_tex.texture=preload("res://assets/cg_chapter1_victory.jpg")
+	if DisplayServer.get_name()!="headless":
+		cg_tex.scale=Vector2(1.07,1.07)
+		cg_tex.position=Vector2(-24,-18)
+		var zoom_tw=cg_tex.create_tween().set_parallel(true)
+		zoom_tw.tween_property(cg_tex,"scale",Vector2.ONE,2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		zoom_tw.tween_property(cg_tex,"position",Vector2.ZERO,2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var reward_parts:Array[String]=[]
+	var reward_names={"star":"星币","gold":"金币","fruit3":"大经验果"}
+	for key in game.gate_rewards:
+		reward_parts.append("%s +%s"%[reward_names.get(key,str(key)),str(game.gate_rewards[key])])
+	var prize_pill=panel(root_cg,28,22,420,42,"10253ce2",21,"ffd875",1,4)
+	label(prize_pill,("首胜奖励已存入："+" · ".join(reward_parts)) if not reward_parts.is_empty() else "王城考核已通过 · 存档已保存",16,0,388,42,14,"ffe6a3",true,0)
+	var end_card=panel(root_cg,462,22,556,108,"10233ceb",24,"ffdc7e",2,10)
+	label(end_card,"第一章 · 风铃小镇篇  完",0,12,556,46,29,GOLD,true,1)
+	label(end_card,"感谢游玩！后续章节「星辉王城」即将开启（当前进度已保存）",0,62,556,30,15,WHITE,false,1)
+	end_card.hide()
+	var box=panel(root_cg,96,536,1088,152,"0f233aee",22,"f6cb6a",2,8)
+	var sp_pill=panel(box,26,16,184,34,MINT,15)
+	var sp_lbl=label(sp_pill,"小剑 · 守关少侠",0,0,184,34,16,WHITE,true,1)
+	var line_lbl=label(box,"「呼……真让你赢下来了！风铃小镇这阵子没白跑啊，王奇奇这一身本事，现在倒真有点“硬茬”的样子了。」",26,56,834,82,20,WHITE,false,0)
+	line_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var state:Dictionary={"step":0,"lock":0}
+	var apply_step=func(next_idx:int):
+		state["step"]=next_idx
+		if DisplayServer.get_name()!="headless": state["lock"]=Time.get_ticks_msec()+260
+		var nb:Button=state["next_btn"]
+		var sb:Button=state["skip_btn"]
+		match next_idx:
+			1:
+				sp_pill.add_theme_stylebox_override("panel",style(MINT,15))
+				sp_lbl.text="小剑 · 守关少侠"
+				sp_lbl.add_theme_color_override("font_color",Color(WHITE))
+				line_lbl.text="「我这人说话算话——王城大门给你让开了！不过里头的魔法学院和试炼塔，可比我还讲究门道，往里走前记得多备两瓶药水。」"
+				nb.text="继续  ▶"
+				end_card.hide()
+			2:
+				sp_pill.add_theme_stylebox_override("panel",style(GOLD,15))
+				sp_lbl.text="旁白"
+				sp_lbl.add_theme_color_override("font_color",Color(INK))
+				line_lbl.text="告别风铃小镇的街坊与伙伴，属于你和星灵的星辉王城新篇，即将开启——"
+				nb.text="返回主界面"
+				sb.hide()
+				end_card.show()
+	state["next_btn"]=button(box,"继续  ▶",874,88,188,46,func():
+		if Time.get_ticks_msec()<int(state["lock"]): return
+		var cur:int=int(state["step"])
+		if cur<2: apply_step.call(cur+1)
+		else: game.finish_chapter1_to_title()
+	,GOLD,INK,18)
+	state["skip_btn"]=button(root_cg,"跳过 CG",1124,22,130,42,func():
+		apply_step.call(2)
+	,"132d48cc",WHITE,15)
+	stage.gui_input.connect(func(e):
+		if Time.get_ticks_msec()<int(state["lock"]): return
+		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed):
+			var cur:int=int(state["step"])
+			if cur<2: apply_step.call(cur+1)
+	)
+
+func enter_castle():
+	if game.mode!="result" or not game.life.journal.gate_pass: return
+	game.return_home()
+	game._crossfade("starlight_castle",true)
+
 func result(victory,_full,_fresh):
 	banner_panel.hide()
 	battle.hide()
+	if game.gate_challenge:
+		gate_result(victory)
+		return
 	if game.opening_duel:
 		var p=modal(690,396)
 		var head=panel(p,18,18,654,116,"203c52",22,"f2c76b",2)

@@ -58,6 +58,9 @@ var swapped=false
 var potions=0
 var intent=[]
 var captured=false
+const GATE_LEVEL=18
+var gate=false
+var blade_pending=false
 var preview=false
 var tutorial=false
 var participants=[]
@@ -88,7 +91,9 @@ func unit(k,lv,side,keys):
 	while u.skills.size()<6: u.skills.append(Data.skill("",u.type))
 	return u
 
-func begin(roster,k,trial=false):
+func begin(roster,k,trial=false,challenge=false):
+	gate=challenge and k==15 and not trial
+	blade_pending=false
 	party.clear()
 	participants.clear()
 	finished=false
@@ -110,7 +115,7 @@ func begin(roster,k,trial=false):
 			active=id
 			break
 	player=party[active]
-	var lv=Data.LEVELS[k]
+	var lv=GATE_LEVEL if gate else Data.LEVELS[k]
 	tutorial=k==1 and roster.wins==0 and not trial
 	enemy=unit(k,lv,"enemy",Data.SETS[k].slice(0,4))
 	if tutorial:
@@ -122,7 +127,21 @@ func begin(roster,k,trial=false):
 	enemy.hp=enemy.max_hp
 	plan()
 
+func awaken_if_needed(beats):
+	if not gate or finished or enemy.get("phase2_done",false) or enemy.hp*2>enemy.max_hp: return
+	enemy.phase2_done=true
+	enemy.atk+=2
+	blade_pending=true
+	var events=[]
+	block(enemy,10,events)
+	popup(enemy,"攻击 +2",events)
+	beats.append({"beat_type":"phase2","name":"剑羽觉醒","snap":_snapshot(),"events":events})
+
 func plan():
+	if blade_pending:
+		intent=[Data.skill("sword_plume",enemy.type)]
+		blade_pending=false
+		return
 	var choices=[]
 	for pattern in PATTERNS[enemy.id]:
 		var valid=true
@@ -294,7 +313,7 @@ func get_enemy_intent():
 	var events=[]
 	tick(b,events)
 	var tick_loss=player.hp-b.hp
-	a.shield=0
+	a.shield=mini(a.shield,10) if blade_pending else 0
 	for sk in intent:
 		if not b.hp or not a.hp: break
 		names.append(sk.name)
@@ -335,11 +354,12 @@ func execute_turn(i:int)->Dictionary:
 	star_guard(beats.back().events)
 	beats.back().snap=_snapshot()
 	check_end()
+	awaken_if_needed(beats)
 	return {"ok":true,"pre_snap":pre,"beats":beats,"summary":sk.name+"  ·  "+("星能用完了，可用药或结束回合" if energy==0 else "还可继续行动")}
 
 func can_item(key):
 	if finished or preview or player.hp<=0: return false
-	if key.begins_with("ball"): return energy>=2
+	if key.begins_with("ball"): return enemy.id!=15 and energy>=2
 	if potions: return false
 	if key.begins_with("hp"): return player.hp<player.max_hp
 	return key.begins_with("en") and energy<Data.MAX_ENERGY
@@ -370,7 +390,8 @@ func end_turn():
 	participate()
 	tick(player,events)
 	decay(enemy,"vulnerable")
-	enemy.shield=0
+	# Keep unspent awakening guard through the telegraphed round.
+	enemy.shield=mini(enemy.shield,10) if blade_pending else 0
 	enemy.passive=false
 	enemy.used.clear()
 	if events or pre.e_shield: beats.append({"beat_type":"eot","snap":_snapshot(),"events":events.duplicate()})
@@ -390,6 +411,7 @@ func end_turn():
 	potions=0
 	energy=Data.MAX_ENERGY
 	check_end()
-	if not finished: plan()
 	if dots: beats.append({"beat_type":"eot","events":dots,"snap":_snapshot()})
+	awaken_if_needed(beats)
+	if not finished: plan()
 	return {"ok":true,"pre_snap":pre,"beats":beats,"summary":"第 %d 轮  ·  星能已补满"%(turn+1)}

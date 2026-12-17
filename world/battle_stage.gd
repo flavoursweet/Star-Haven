@@ -1083,15 +1083,33 @@ func play_phase2_nova(art) -> void:
 	if not is_instance_valid(root):
 		return
 	rival_awakened = true
+	var blade=BoxMesh.new()
+	blade.size=Vector3(.075,1.65,.12)
+	var glow=_make_fx_mat("62dfff",.95,2.)
+	for i in 8:
+		var angle=i*TAU/8.
+		var dir=Vector3(cos(angle),0,sin(angle))
+		var shard=MeshInstance3D.new()
+		shard.mesh=blade
+		shard.material_override=glow
+		shard.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(shard)
+		shard.position=RIVAL_LOCAL+dir*2.2+Vector3.UP*.4
+		shard.rotation.z=cos(angle)*.42
+		var charge=shard.create_tween()
+		charge.tween_property(shard,"position",RIVAL_LOCAL+dir*.85+Vector3.UP*1.5,.46)
+		charge.tween_property(shard,"position:y",3.4,.36)
+		charge.parallel().tween_property(shard,"scale",Vector3.ONE*.01,.36)
+		charge.tween_callback(shard.queue_free)
 	pulse_camera(Vector3(2.2, 0.35, 0.0), -2.6, 0.55)
 	if mat_rival:
-		mat_rival.set_shader_parameter("aura_color", Color("ff6e26"))
+		mat_rival.set_shader_parameter("aura_color", Color("59cfff"))
 		mat_rival.set_shader_parameter("aura_glow", 0.72)
-	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 0.28, 0), "ff8833", 0.4, 3.8, 0.55, false)
-	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 1.10, 0), "ffe46b", 0.3, 3.2, 0.48, true)
+	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 0.28, 0), "379fff", 0.4, 3.8, 0.55, false)
+	_spawn_shockwave(RIVAL_LOCAL + Vector3(0, 1.10, 0), "a4faff", 0.3, 3.2, 0.48, true)
 	for j in 18:
 		var a := j * TAU / 18.0
-		var st: Node3D = art.star(root, RIVAL_LOCAL + Vector3(0, 1.0, 0), 0.26, "!ff9c42" if j % 2 == 0 else "!ffe878")
+		var st: Node3D = art.star(root, RIVAL_LOCAL + Vector3(0, 1.0, 0), 0.26, "!45baff" if j % 2 == 0 else "!dcffff")
 		var tw: Tween = st.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(st, "position", RIVAL_LOCAL + Vector3(cos(a) * 3.4, 0.9 + absf(sin(a * 2.0)) * 2.3, sin(a) * 3.4), 0.54).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

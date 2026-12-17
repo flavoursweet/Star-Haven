@@ -11,6 +11,7 @@ var g
 var ui
 var r
 var pages
+var winter=preload("res://ui/winter.gd").new()
 var note=""
 var selected=1
 var section=""
@@ -22,6 +23,7 @@ func setup(game):
 	ui=g.ui
 	r=g.growth
 	pages=g.life.pages
+	winter.setup(game)
 
 func save(msg):
 	note=msg
@@ -52,14 +54,6 @@ func service(npc):
 			section="lab"
 			list_pets(0)
 		1: shop(0)
-		2:
-			if r.shift<0:
-				r.shift=[0,1,2,4,5,6,7,8,9][r.rng.randi_range(0,8)]
-				g.save_game()
-			var dest=r.shift
-			pages.close()
-			if g.mode=="room": g.life.rooms.leave()
-			g.info("小翔：顺路去「"+g.art.STOPS[dest][0]+"」看看呗。",2.6)
 		3:
 			section="clinic"
 			list_pets(0)
@@ -262,6 +256,9 @@ func items(shop_mode,index,feedback={}):
 			if r.stock[k]>0: keys.append(k)
 	index=clampi(index,0,maxi(0,(keys.size()-1)/6))
 	var p=frame("果香集市" if shop_mode else "随身道具",Callable() if shop_mode else roster)
+	if shop_mode:
+		ui.button(p,"服饰",578,72,155,42,winter.catalog.bind(false),TEAL,PAPER,17)
+		ui.button(p,"星币兑换",747,72,183,42,winter.exchange_page,GOLD,INK,17)
 	ui.label(p,"稀有书随野外胜利轮换。每件商品按次购买。" if shop_mode else "点经验果或技能书后选择星灵。药水和球只能在野外战斗中使用。",34,73,900,40,16,TEAL,true,0)
 	for i in 6:
 		var j=index*6+i

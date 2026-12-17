@@ -7,7 +7,7 @@ extends RefCounted
 const NPCS = [
 	{"id": 0, "name": "小莹", "spot": "星灵研究所", "line": "白天上班，晚上送货……彩票能不能给我中个大奖。"},
 	{"id": 1, "name": "小敏", "spot": "果香集市", "line": "美女买点啥？有经验果有药水，今天特价哦。"},
-	{"id": 2, "name": "小翔", "spot": "晨光钟楼", "line": "这趟活我特意留给你的……咳，其实是太远我懒得跑。走到地方就给你三十五金币。"},
+	{"id": 2, "name": "小翔", "spot": "晨光钟楼", "line": "你去过果香集市没？小敏那儿最近进了不少新东西。"},
 	{"id": 3, "name": "小奇", "spot": "南门边", "line": "听说王城工资一个月三千……可惜离咱们这儿太远了，先老实站岗，想想晚上吃什么。"},
 	{"id": 4, "name": "药店老板", "spot": "爪印诊所", "line": "星灵受伤了可以来这里治疗哦，5金币一次。"},
 	{"id": 5, "name": "彩票店老板", "spot": "明天就发财", "line": "五金币一张。饭钱揣稳了，别把明早买早点的钱也掏空。"},
@@ -18,10 +18,12 @@ const VISITORS = [
 	["蜜柑狐","白天 · 果香集市","循着柑橘香找红棚，爱跟铃羽雀分果子。",Vector3(4.6,0,11.5),2,"ffb066"],
 	["绒光蝶","白天 · 花房小径","落在温室花径，和晒太阳的豆芽团跳舞。",Vector3(-15.7,0,1.7),3,"d8baff"],
 	["荷露螈","夜晚 · 睡莲池","点亮风灯后，循着泡泡鲸的水泡来听合唱。",Vector3(-17.6,0,14.65),4,"75dacc"],
-	["星灯狸","夜晚 · 晨光钟楼","敲响钟楼的夜曲，它会来找守钟的小翔。",Vector3(-5.5,0,-16.5),6,"8eb1f4"]
+	["星灯狸","夜晚 · 晨光钟楼","点亮风灯后，夜晚它会溜达到晨光钟楼附近。",Vector3(-5.5,0,-16.5),6,"8eb1f4"]
 ]
 
+var winter=preload("res://core/winter.gd").new()
 var gold:int = 0
+var gate_pass=false
 var star_coins:int = 0
 var seen = []
 var pals = []
@@ -29,6 +31,8 @@ var companion = -1
 var melody = false
 
 func restore(cfg):
+	gate_pass=cfg.get_value("town","gate_pass",false)==true
+	winter.restore(cfg.get_value("town","winter",{}))
 	gold = maxi(0, int(cfg.get_value("economy", "gold", 0)))
 	star_coins = maxi(0, int(cfg.get_value("economy", "star_coins", 0)))
 	for key in ["seen","pals"]:
@@ -43,13 +47,15 @@ func restore(cfg):
 	melody=cfg.get_value("town","melody",false)==true
 
 func store_in(cfg):
+	cfg.set_value("town","gate_pass",gate_pass)
+	cfg.set_value("town","winter",winter.snapshot())
 	cfg.set_value("economy", "gold", gold)
 	cfg.set_value("economy", "star_coins", star_coins)
 	for key in ["seen","pals","companion","melody"]:
 		cfg.set_value("town",key,get(key))
 
 func available(i,night):
-	return night==(i>=2) and (i!=3 or melody)
+	return night==(i>=2)
 
 func befriend(i):
 	if i not in seen: seen.append(i)

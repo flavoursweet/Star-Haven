@@ -780,18 +780,71 @@ func resident_actor(parent,id):
 			block(body,Vector3(0,1.745,.39),size,"228976")
 	return actor
 
-func ranger(parent):
+func ranger(parent,winter=false):
 	var root=joint(parent)
 	shadow(root,.49)
 	var body=joint(root)
-	var model=preload("res://assets/models/pets/ranger.glb").instantiate()
+	var model=(preload("res://assets/models/pets/winter.glb") if winter else preload("res://assets/models/pets/ranger.glb")).instantiate()
 	body.add_child(model)
 	var rig={}
 	for mesh in model.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override=get_pet_mat()
 		rig[str(mesh.name)]=mesh
+	if winter:
+		for name in ["Straw","Santa"]: rig[name].reparent(rig.Hat,false)
+		for side in ["L","R"]:
+			for name in ["Sleeve","Mitten"]:
+				var mesh=rig[name+side]
+				var parent_arm=rig["Arm"+side]
+				mesh.position-=parent_arm.position
+				mesh.reparent(parent_arm,false)
 	root.set_meta("ranger_rig",rig)
 	return root
+
+# Use the same wardrobe meshes on the outdoor clerk, fitted to her shorter rig.
+func show_present(hero,id):
+	var body=villagers[0].get_child(1)
+	if body.has_node("WinterGift"): return
+	var rig=hero.get_meta("ranger_rig")
+	var gift=Node3D.new()
+	gift.name="WinterGift"
+	body.add_child(gift)
+	match id:
+		0: accessory(gift,rig.Ice,Vector3(.56,.59,.57),Vector3(0,.393,0))
+		1: accessory(gift,rig.Santa,Vector3(.73,.74,.73),Vector3(0,.18,-.02))
+		2,3:
+			if id==3: accessory(gift,rig.Jumper,Vector3(.61,.43,.64),Vector3(0,.595,0))
+			var arms=villagers[0].get_meta("npc_arms")
+			for i in 2:
+				var side=["L","R"][i]
+				var sign_x=2*i-1
+				if id==2:
+					var center=Vector3(sign_x*(.06 if i==0 else .05),-.27 if i==0 else -.33,.155 if i==0 else .055)
+					accessory(arms[i],rig["Mitten"+side],Vector3.ONE*.51,center-Vector3(.43*sign_x,.736,.044)*.51)
+				else:
+					var size=Vector3(.54,.62 if i==0 else .72,.54)
+					var sleeve=accessory(arms[i],rig["Sleeve"+side],size,Vector3.ZERO)
+					sleeve.rotation.x=-.47 if i==0 else -.08
+					sleeve.position=-(sleeve.basis*Vector3(.29*sign_x,1.22,0))
+
+func accessory(parent,source,size,offset):
+	var part=MeshInstance3D.new()
+	part.mesh=source.mesh
+	part.material_override=source.material_override
+	parent.add_child(part)
+	part.scale=size
+	part.position=offset
+	return part
+
+func dress(actor,worn):
+	var rig=actor.get_meta("ranger_rig")
+	rig.Ice.visible=0 in worn
+	rig.Straw.visible=1 not in worn
+	rig.Santa.visible=1 in worn
+	for side in ["L","R"]:
+		rig["Mitten"+side].visible=2 in worn
+		rig["Sleeve"+side].visible=3 in worn
+	rig.Jumper.visible=3 in worn
 
 func stride(actor,phase,moving,time):
 	var rig=actor.get_meta("ranger_rig")

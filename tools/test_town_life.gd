@@ -88,15 +88,14 @@ func run():
 	g.found=[0,1,2]
 	g.goal=3
 	g.collect()
-	check(l.guests[2].visible and not l.guests[3].visible,"dusk")
+	check(l.guests[2].visible and l.guests[3].visible,"dusk")
 
 	travel(2,"town_page")
 	p.equip(2)
 	counter(3)
-	p.ring(0)
-	check(not j.melody and p.tune.is_empty(),"wrong melody")
-	for i in [1,2,0]: p.ring(i)
-	check(j.melody and l.guests[3].visible,"secret encounter")
+	p.talk(2,3)
+	check(g.mode=="town_page","clocktower clean talk")
+	p.close()
 	leave()
 
 	travel(3,"town_page")
@@ -122,7 +121,7 @@ func run():
 	root.add_child(g)
 	await process_frame
 	j=g.life.journal
-	check(j.gold==4 and j.star_coins==0 and j.melody and j.companion==3,"reload state intact")
+	check(j.gold==4 and j.star_coins==0 and j.companion==3,"reload state intact")
 	check(g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload respawn timers")
 	if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("TOWN_LIFE ",count," FAILED ",errors)

@@ -78,7 +78,7 @@ func enter(id):
 	hud=ui.rect(Control.new(),ui.base,0,0,1280,720)
 	var title=ui.panel(hud,26,24,280,82,"122f41ed",22,"ffffff69",2,3)
 	ui.label(title,g.art.STOPS[10 if id==4 else id][0],19,4,230,42,23,ui.WHITE,true,0)
-	ui.label(title,["","自然观察室","草药工坊","三铃琴房","彩票柜台"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
+	ui.label(title,["","自然观察室","草药工坊","钟楼值守室","彩票柜台"][id]+"  /  "+("夜晚" if g.night else "白天"),20,45,240,26,15,"a8ecdb",true,0)
 	ui.button(hud,"回到小镇",1086,26,164,52,leave,ui.NAVY,ui.WHITE)
 	control=ui.button(hud,"",0,0,188,43,visit,ui.GOLD,ui.INK,16)
 	ui.joystick.reparent(hud,false)

@@ -81,7 +81,8 @@ func bag(section=0,item_page:int=0):
 	match tab:
 		0:
 			wallet(p,31,86)
-			ui.label(p,"点击图标查看说明；经验果与技能书可直接使用",455,86,437,44,15,TEAL,true,2)
+			ui.button(p,"星币成就",519,86,170,44,g.training.winter.achievements,TEAL,PAPER,17)
+			ui.button(p,"我的衣橱",705,86,187,44,g.training.winter.catalog.bind(true),GOLD,INK,17)
 			var owned:Array=[]
 			var order_prefixes=["ball","hp","en","fruit"]
 			for pref in order_prefixes:
@@ -145,7 +146,7 @@ func bag(section=0,item_page:int=0):
 				if i in data.pals:
 					ui.button(card,"结束随行" if active else "一起出发",244,101,161,45,equip.bind(-1 if active else i),TEAL,PAPER,16)
 				else:
-					var txt="前往观察" if available else ("夜曲未奏" if i==3 and not data.melody else ("白天出现" if i<2 else "夜晚出现"))
+					var txt="前往观察" if available else ("白天出现" if i<2 else "夜晚出现")
 					ui.button(card,txt,244,101,161,45,go.bind(i),TEAL,PAPER,16).disabled=not available
 
 func equip(i):
@@ -160,38 +161,11 @@ func go(id):
 	close()
 	life.get_ref().approach(id)
 
-func talk(npc_idx:int, room_id:int=0, message:String=""):
-	if room_id!=3:
-		conversation(npc_idx)
-		return
-	var npc:Dictionary=data.NPCS[clampi(npc_idx,0,data.NPCS.size()-1)]
-	var p=page(700,400)
-	ui.label(p,"%s  ·  %s"%[npc["name"],npc["spot"]],32,20,470,48,26,INK,true,0)
-	var card=ui.panel(p,28,84,644,142,"f2ead6",20,"ded0b1",1)
-	paragraph(card,"呐，琴谱给你抄了一份放这儿了。自个儿对照着敲，别敲得满镇鸡飞狗跳就行。",24,22,596,100,18,INK)
+func talk(npc_idx:int, _room_id:int=0, _message:String=""):
+	conversation(npc_idx)
 
-	if room_id==3:
-		var hint="风灯点亮后，夜晚才能奏响三铃。" if not g.night else ("夜曲已经响过，听说星灯狸半夜会在钟楼附近现身，天黑后去转转吧。" if data.melody else "试试按「星 → 月 → 日」顺序敲响三铃："+"  ".join(tune))
-		ui.label(p,message if message else hint,30,240,640,36,16,TEAL,true)
-		for k in 3:
-			ui.button(p,["日铃","星铃","月铃"][k],44+k*214,292,184,64,ring.bind(k),["ffc958","9cdbd2","b6cdeb"][k],INK).disabled=not g.night or data.melody
-
-func ring(k):
-	if not g.night or data.melody: return
-	g.chime([784,523,659][k])
-	if k!=[1,2,0][tune.size()]:
-		tune.clear()
-		talk(2,3,"铃音散了。先星、再月、最后太阳，再试一次。")
-		return
-	tune.append(["日","星","月"][k])
-	if tune.size()==3:
-		data.melody=true
-		tune.clear()
-		life.get_ref().refresh()
-		g.save_game()
-		talk(2,3,"星灯狸回应夜曲啦！夜里去钟楼附近找它吧。")
-	else:
-		talk(2,3)
+func ring(_k):
+	pass
 
 func pet(i):
 	var p=page(646,340)
@@ -299,19 +273,23 @@ func xiaojian_talk():
 	ui.label(p,"风铃东广场   /   剑羽少侠  ·  小剑",34,18,690,48,22,TEAL,true,0)
 	character(p,6)
 	ui.label(p,"小剑",308,68,260,44,26,INK,true,0)
-	paragraph(p,"出剑讲究个稳准狠。我这搭档剑羽狼使一手「苍羽剑舞」，风都要被它劈开，敢不敢上场碰几招？",308,116,562,92,20)
+	var line_txt:="行啊，连我这关都过得这么利索。王城那边我打过招呼了，随时能过去闯闯。" if data.gate_pass else "风铃小镇逛熟了没？我和剑羽狼一直在这儿候着呢——真攒够底气想去王城了，就上来过几招！"
+	paragraph(p,line_txt,308,120,562,84,20)
 	var badge_box=ui.panel(p,308,218,562,116,"f2ead6",18,"dcd0b0",2)
 	ui.portrait(badge_box,15,12,8,98)
-	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.30）",124,14,420,30,19,INK,true,0)
+	ui.label(badge_box,"小剑专属星灵  ·  剑羽狼  （Lv.18）",124,14,420,30,19,INK,true,0)
 	ui.label(badge_box,"剑系  ·  特性：剑心澄明（暴击率 +10%）",124,46,420,26,15,TEAL,true,0)
 	ui.label(badge_box,"专属技：苍羽剑舞（二连击 · 易伤 2 轮）",124,74,420,26,15,"8c4e18",false,0)
-	ui.button(p,"切磋 · 剑羽狼",588,354,270,56,func():
-		close()
-		g.preview_duel(15)
-	,GOLD,INK,19)
+	if data.gate_pass:
+		ui.button(p,"考核已通过",588,354,270,56,close,TEAL,PAPER,19).disabled=true
+	else:
+		ui.button(p,"挑战小剑",588,354,270,56,g.challenge_xiaojian,GOLD,INK,19)
 	ui.button(p,"返回小镇",308,354,220,56,close,"e6efeb",INK,18)
 
 func conversation(n,step=0,choice=0):
+	if n==2 and story.stage>=story.LAB:
+		g.training.winter.begin(2)
+		return
 	var s=story.stage
 	var active=story.CONTACT[s]==n
 	var who=data.NPCS[n]
@@ -323,8 +301,6 @@ func conversation(n,step=0,choice=0):
 		var lines=LINES[s]
 		text=lines[step] if step!=2 else lines[2][choice]
 	elif n==0 and s==story.DELIVERY: text="别忘了找彩票店老板签收条哈！"
-	elif n==0 and story.last>=0:
-		text=["真中头奖啦？！你可得请客啊。","一百金币？！","二十金币！","保本保本，快揣兜里！","跟我当年一个水平，一枚也是钱。","没事儿，咱俩明天继续老实打工挣钱！"][story.last]
 	ui.label(p,"你怎么回答？" if step==1 else who.name,308,88,545,47,26,INK,true,0)
 	if step==1:
 		for i in 2:
@@ -336,9 +312,11 @@ func conversation(n,step=0,choice=0):
 			ui.button(p,["接下差事","","领工钱","接下送货","交货取收条","交收条领钱"][s],588,310,270,60,complete.bind(s,n),GOLD,INK,19)
 		else:
 			ui.button(p,"继续对话  ›",588,310,270,60,conversation.bind(n,step+1),GOLD,INK,19)
-	if n!=3:
+	if (n==0 and data.winter.phase==data.winter.DELIVER) or (n==1 and data.winter.phase==data.winter.SHOP):
+		ui.button(p,"圣诞慰问礼",306,310,246,60,g.training.winter.begin.bind(n),TEAL,PAPER,18)
+	if n not in [2,3]:
 		var action=lottery if n==5 else g.training.service.bind(3 if n==4 else n)
-		ui.button(p,["研究所服务","购买商品","接跑腿活","","查看队伍","看看彩票"][n],29,75,245,50,action,TEAL,PAPER,18)
+		ui.button(p,["研究所服务","购买商品","","","查看队伍","看看彩票"][n],29,75,245,50,action,TEAL,PAPER,18)
 
 func complete(s,n):
 	var result=story.advance(s,n,g.growth)

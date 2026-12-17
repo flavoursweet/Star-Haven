@@ -66,8 +66,8 @@ func valid(d):
 	var g=d.growth
 	var ids=G.D.ROSTER_IDS
 	if not g.get("pets") is Dictionary or not g.get("stock") is Dictionary or not g.get("spawn") is Dictionary: return false
-	if not number(g.get("next_id"),2) or not number(g.get("shift"),-1,9): return false
-	if not number(g.get("errands",0)): return false
+	if not number(g.get("next_id"),2): return false
+	if not preload("res://core/winter.gd").valid(d.town.get("winter",{})): return false
 	if not number(g.get("rotation")) or not number(g.get("wins")): return false
 	if not distinct(g.get("team"),g.pets.keys()) or g.team.size() not in [1,2,3]: return false
 	var starter=false
@@ -92,6 +92,7 @@ func valid(d):
 	if not number(s.get("stage"),0,6) or not number(s.get("vouchers"),0,1) or not number(s.get("paid"),0,5): return false
 	if not number(s.get("last"),-1,5) or not s.get("day") is String or not s.get("rabbit_seen") is bool: return false
 	if not number(d.economy.get("gold")) or not number(d.economy.get("star_coins")): return false
+	if not d.town.get("gate_pass",false) is bool: return false
 	if not distinct(d.town.get("seen"),[0,1,2,3]) or not distinct(d.town.get("pals"),[0,1,2,3]): return false
 	if not number(d.town.get("companion"),-1,3) or not d.town.get("melody") is bool: return false
 	if not distinct(d.festival.get("bells"),[0,1,2]) or not d.festival.get("lit") is bool or not d.festival.get("night") is bool: return false

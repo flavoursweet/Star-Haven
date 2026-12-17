@@ -1,6 +1,7 @@
 extends RefCounted
 
-const TITLES=["果摊的小麻烦","一包票纸","小翔的跑腿活","风灯节的邀请"]
+const END=[3,3,preload("res://core/winter.gd").DONE,4]
+const TITLES=["果摊的小麻烦","一包票纸","圣诞慰问礼","风灯节的邀请"]
 const HINTS=[
 	["","桃桃兔盯上了小敏的果子。","果摊安静了，小敏还欠你一笔工钱。","小敏结清了工钱。"],
 	["","小莹托你捎的票纸，彩票店还等着用。","收条盖好了，小莹这下能交差了。","小莹总算能按时下班了。"]
@@ -28,13 +29,13 @@ func setup(ui):
 func refresh(g):
 	var next=[
 		mini(g.story.stage,3),maxi(0,g.story.stage-3),
-		1 if g.growth.shift>=0 else (3 if g.growth.errands else 0),
+		g.life.journal.winter.phase,
 		4 if g.lit else g.found.size()]
 	if not states.is_empty():
 		for k in 4:
 			if next[k]==states[k]: continue
-			var done=next[k]==(4 if k==3 else 3)
-			var accepted=k!=3 and (states[k]==0 or k==2)
+			var done=next[k]==END[k]
+			var accepted=k!=3 and states[k]==0
 			events.append(["任务完成" if done else ("接到任务" if accepted else "任务更新"),TITLES[k]])
 			if not done: selected=k
 	states=next
@@ -47,7 +48,7 @@ func refresh(g):
 	if timer<=0: idle()
 
 func active(k):
-	return k>=0 and (states[k]<4 if k==3 else states[k] in [1,2])
+	return k>=0 and (k==3 or states[k]>0) and states[k]<END[k]
 
 func idle():
 	caption.text="任务手记"
@@ -107,8 +108,7 @@ func notify_task(g,status):
 func hint(g,k):
 	if k<2: return HINTS[k][states[k]]
 	if k==2:
-		if active(k): return "小翔说，顺路去「%s」看看。"%g.art.STOPS[g.growth.shift][0]
-		return "已替小翔跑了 %d 趟。"%g.growth.errands
+		return g.life.journal.winter.HINTS[states[k]]
 	if g.lit: return "风灯亮了，星冠也有了归属。"
 	if states[k]==3: return "风铃齐了，风车旁的灯还暗着。"
 	return "昨夜的风把三枚风铃吹散在镇里。    %d / 3"%states[k]

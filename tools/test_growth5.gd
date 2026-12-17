@@ -104,13 +104,8 @@ func run():
 	g.training.inventory()
 	g.training.choose_item("fruit1")
 	g.life.pages.close()
-	g.training.service(2)
-	check(r.shift>=0 and g.route.is_empty(),"errand assigned without forced autowalk")
-	g.visit(r.shift)
-	for i in 600:
-		g.move_hero(.03)
-		if g.route.is_empty(): break
-	check(j.gold==35 and r.shift==-1,"wages")
+	check(j.gold==0 and j.winter.phase==0,"no legacy errand")
+	j.gold=35
 	g.training.service(1)
 	g.training.buy("ball1",0)
 	g.life.pages.close()

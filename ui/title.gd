@@ -51,8 +51,8 @@ func _ready():
 	slots=title_button(22,17,192,58,open_slots)
 	ui.label(slots,"载入存档",25,0,142,52,23,INK,true)
 	for x in [26,166]: spark(slots,Vector2(x,27))
-	slot_chip=ui.panel(self,226,22,300,46,"142b47d6",23,"fff3cb90",1,4)
-	slot_lbl=ui.label(slot_chip,"",16,0,268,46,16,PAPER,true,0)
+	slot_chip=ui.panel(self,226,22,410,46,"142b47d6",23,"fff3cb90",1,4)
+	slot_lbl=ui.label(slot_chip,"",16,0,378,46,16,PAPER,true,0)
 	start=title_button(530,616,272,74,func(): launch(false))
 	caption=ui.label(start,"开始冒险",24,0,224,66,30,INK,true)
 	caption.add_theme_color_override("font_shadow_color",Color("fff4ca"))
@@ -77,7 +77,8 @@ func _slot_brief(slot:int)->String:
 	if c:
 		var pets=c.get_value("growth","pets")
 		var pet=pets[c.get_value("growth","team")[0]]
-		return "存档 %d  ·  %s Lv.%d  ·  %d 金币"%[slot,ui.pet_name(pet.kind),pet.level,c.get_value("economy","gold")]
+		var clear_tag:String="  ·  第一章已通关" if c.get_value("town","gate_pass",false)==true else ""
+		return "存档 %d  ·  %s Lv.%d  ·  %d 金币%s"%[slot,ui.pet_name(pet.kind),pet.level,c.get_value("economy","gold"),clear_tag]
 	return "存档 %d  ·  新的冒险"%slot
 
 func _refresh_cta():
@@ -157,7 +158,8 @@ func open_slots():
 		if c:
 			var pets=c.get_value("growth","pets")
 			var pet=pets[c.get_value("growth","team")[0]]
-			info="%s  Lv.%d     ·     星灵 %d     ·     金币 %d"%[ui.pet_name(pet.kind),pet.level,pets.size(),c.get_value("economy","gold")]
+			var clear_tag:String="  ·  第一章已通关" if c.get_value("town","gate_pass",false)==true else ""
+			info="%s  Lv.%d  ·  星灵 %d  ·  金币 %d%s"%[ui.pet_name(pet.kind),pet.level,pets.size(),c.get_value("economy","gold"),clear_tag]
 		elif FileAccess.file_exists(file):
 			info="进入时检查旧存档或恢复备份"
 		else:

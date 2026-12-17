@@ -152,7 +152,10 @@ func _ready():
 	register_world_entities()
 	explore.build(self,registry,saved_explore)
 	build_grid()
-	hero=art.ranger(self)
+	hero=art.ranger(self,true)
+	art.dress(hero,life.journal.winter.worn)
+	if life.journal.winter.phase>=life.journal.winter.REPORT:
+		art.show_present(hero,life.journal.winter.gift)
 	hero.position=wb_world(Vector3(-1.42,0,10.58))
 	hero.position.y=sample_stand_y(hero.position.x,hero.position.z)
 	hero.rotation.y=PI-.27
@@ -539,6 +542,9 @@ func sfx_battle_cue(kind:String):
 				var f:=lerpf(210.0,680.0,minf(1.0,t/0.22))
 				var env_w:=sin(PI*minf(1.0,t/0.25))
 				v=env_w*(sin(TAU*f*t)*0.45+rng_c.randf_range(-0.35,0.35)*0.45)
+			elif kind=="blade_charge":
+				var phase:=TAU*(250.*t+650.*t*t)
+				v=sin(PI*t/dur)*(.40*sin(phase)+.22*sin(phase*1.5)+.10*sin(phase*3.))
 			elif kind=="summon":
 				var notes:=[523.25,659.25,783.99,1046.50]
 				for ni in notes.size():
@@ -617,8 +623,17 @@ func open_world_map():
 	ui.world_map_modal()
 
 
+func castle_locked(id):
+	return id=="starlight_castle" and not life.journal.gate_pass
+
+func blocked_by_gate(pos):
+	if life.journal.gate_pass or on_sky_realm or current_region_id=="starlight_castle": return false
+	if not castle_locked(WorldLayoutData.get_region_at_xz(Vector2(pos.x,pos.z)).id): return false
+	if notice<=0: info("通过小剑的出镇考核后可进入星辉城堡。",2.4)
+	return true
+
 func request_teleport(region_id:String):
-	if fading or mode!="world_map": return
+	if fading or mode!="world_map" or castle_locked(region_id): return
 	close_book()
 	_crossfade(region_id,true)
 
@@ -682,6 +697,7 @@ func _activate_region(id:String,silent:bool):
 	update_tags()
 
 func teleport_to_region(region_id:String,silent:bool=false):
+	if not silent and castle_locked(region_id): return
 	var r=WorldLayoutData.get_region(region_id)
 	var dest_xz:Vector2=r["center"]
 	var view_orbit=0.0
@@ -1402,6 +1418,7 @@ func _step_manual_move(inp:Vector2, dt:float)->bool:
 			moved=true
 			break
 	hero.rotation.y=lerp_angle(hero.rotation.y,atan2(move_dir.x,move_dir.z),1.0-exp(-16.0*dt))
+	if moved and blocked_by_gate(chosen_pos): return false
 	if moved:
 		chosen_pos.y=sample_stand_y(chosen_pos.x,chosen_pos.z)
 		hero.position=chosen_pos
@@ -1528,7 +1545,7 @@ func move_hero(dt):
 		var in_clearing=hero.position.distance_to(WINDBELL_ORIGIN)<47.0
 		var speed=4.8 if in_clearing else 8.4
 		var next_pos=Vector3(hero.position.x,0,hero.position.z).move_toward(Vector3(next_pt.x,0,next_pt.z),dt*speed)
-		if (in_clearing and not walkable_local(next_pos-WINDBELL_ORIGIN)) or (not on_sky_realm and not in_clearing and not TerrainH.is_walkable_xz(next_pos.x,next_pos.z)):
+		if blocked_by_gate(next_pos) or (in_clearing and not walkable_local(next_pos-WINDBELL_ORIGIN)) or (not on_sky_realm and not in_clearing and not TerrainH.is_walkable_xz(next_pos.x,next_pos.z)):
 			route.clear()
 			marker.hide()
 			moving=false
@@ -1538,13 +1555,7 @@ func move_hero(dt):
 			if Vector2(hero.position.x,hero.position.z).distance_to(Vector2(next_pt.x,next_pt.z))<0.001:
 				route.pop_front()
 		if stop_id>=0 and hero.position.distance_to(wb_world(art.STOPS[stop_id][1]))<.39:
-			if growth.shift==stop_id:
-				growth.shift=-1
-				growth.errands+=1
-				life.journal.gold+=35
-				save_game()
-				info("跑腿完成 · 工钱 +35 金币",3.)
-			else: info(art.STOPS[stop_id][0]+"  ·  "+art.STOPS[stop_id][2],4.5)
+			info(art.STOPS[stop_id][0]+"  ·  "+art.STOPS[stop_id][2],4.5)
 			chime(784)
 			clear_intent()
 		if visit_pet>=0 and hero.position.distance_to(art.residents[visit_pet].global_position)<1.38:
@@ -1572,24 +1583,9 @@ func move_hero(dt):
 		if route.is_empty(): marker.hide()
 		wave+=dt*(14.0 if in_clearing else 17.0)
 		marker.scale=Vector3.ONE*(1+0.144*sin(elapsed*6.0))
-	if on_clearing_arrive_shift(): pass
 	art.stride(hero,wave,moving,elapsed)
 	if not leisure.active or not leisure.playing: life.follow(dt,moving)
 	leisure.tick(dt)
-
-
-func on_clearing_arrive_shift()->bool:
-	if growth.shift>=0 and hero.position.distance_to(wb_world(art.STOPS[growth.shift][1]))<2.0:
-		var spot_name:String=art.STOPS[growth.shift][0]
-		growth.shift=-1
-		growth.errands+=1
-		life.journal.gold+=35
-		save_game()
-		chime(784)
-		info("到达「%s」，完成跑腿 · 工钱 +35 金币"%spot_name,3.0)
-		clear_intent()
-		return true
-	return false
 
 
 func book():
@@ -1651,6 +1647,21 @@ func _sync_battle_mirrors():
 	charge=battle_engine.energy
 
 
+var gate_challenge:
+	get: return battle_engine.gate
+var gate_rewards={}
+var gate_saved=true
+
+func challenge_xiaojian():
+	if life.journal.gate_pass or mode not in ["island","town_page"]: return
+	close_book()
+	start_duel(15,false,true)
+
+func retry_gate():
+	if mode!="result" or busy or not gate_challenge or life.journal.gate_pass: return
+	return_home()
+	challenge_xiaojian()
+
 func preview_duel(k:int):
 	close_book()
 	start_duel(k,true)
@@ -1678,11 +1689,14 @@ func finish_opening_duel():
 	info("回到风铃小镇啦！先四处逛逛攒金币、收服伙伴，变强后再挑战王城！",4.5)
 
 
-func start_duel(k,trial=false):
-	if mode!="island" or (not trial and not growth.available(k)): return
+func start_duel(k,trial=false,challenge=false):
+	if mode!="island" or (not trial and not challenge and not growth.available(k)): return
+	if challenge and (k!=15 or life.journal.gate_pass): return
+	gate_rewards={}
+	gate_saved=true
 	retreated=false
 	ui.battle_log.clear()
-	battle_engine.begin(growth,k,trial)
+	battle_engine.begin(growth,k,trial,challenge)
 	if battle_engine.player.hp<=0:
 		info("伙伴们都需要休息，去爪印诊所找药店老板。")
 		return
@@ -1887,14 +1901,14 @@ func _play_turn_beats(res:Dictionary, my_seq:int):
 			if battle_seq_id!=my_seq or mode!="duel": return
 
 		elif btype=="phase2":
-			ui.show_move_banner("★ %s · %s！"%[battle_engine.enemy["name"],beat["name"]],"ff8833",1.15)
+			ui.show_move_banner("剑羽觉醒  ·  格挡 +10    攻击 +2","79dcff",1.2)
 			battle_stage.play_phase2_nova(art)
-			sfx_impact("heavy")
+			sfx_battle_cue("blade_charge")
 			chime(880)
 			battle_stage.sync_shields(int(snap["p_shield"]),int(snap["e_shield"]))
 			ui.apply_snapshot(snap,true)
-			ui.popup_number(true,"★ %s！"%beat["name"],"ffaa44",0.05,0.0,true)
-			await get_tree().create_timer(0.75).timeout
+			ui.popup_number(true,"苍羽剑舞蓄力","8eefff",0.05,0.0,true)
+			await get_tree().create_timer(1.1).timeout
 			if battle_seq_id!=my_seq or mode!="duel": return
 
 		elif btype=="eot":
@@ -1964,6 +1978,20 @@ func settle():
 	battle_coins=0
 	caught_pet={}
 	var b=battle_engine
+	if gate_challenge:
+		var j=life.journal
+		if b.won and not j.gate_pass:
+			j.gate_pass=true
+			if j.winter.defeat_boss(j): gate_rewards["star"]=1
+			gate_rewards["gold"]=100
+			gate_rewards["fruit3"]=2
+			j.gold+=gate_rewards.gold
+			growth.stock.fruit3=growth.stock.get("fruit3",0)+gate_rewards.fruit3
+		elif not b.won and not retreated:
+			for uid in growth.team:
+				var pet=growth.pets[uid]
+				pet.hp=growth.D.get_pet(pet.kind,pet.level).hp
+		return
 	if opening_duel:
 		if b.won:
 			payout="居然挡住了 30 级剑羽狼！"
@@ -2026,7 +2054,7 @@ func finish_turn():
 		var fresh=battle_engine.captured
 		var full=false
 		settle()
-		if not battle_engine.preview: save_game()
+		if not battle_engine.preview: gate_saved=save_game()
 		mode="result"
 		if DisplayServer.get_name()=="headless":
 			busy=false
@@ -2098,6 +2126,18 @@ func return_home():
 	focus=hero.position+Vector3.UP*1.55
 	update_view(0.0)
 	update_tags()
+
+
+func finish_chapter1_to_title():
+	if busy or mode not in ["result","duel"]: return
+	gate_saved=save_game()
+	battle_seq_id+=1
+	busy=false
+	battle_stage.close()
+	set_outside_paused(false)
+	if is_instance_valid(ui.battle): ui.battle.queue_free()
+	ui.overlay.hide()
+	get_tree().change_scene_to_file("res://title.tscn")
 
 func apply_light():
 	var u=smoothstep(0,1,lighting)
