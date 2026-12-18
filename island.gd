@@ -51,6 +51,7 @@ var battle_rewards=[]
 var battle_coins=0
 var battle_book=""
 var album_new=false
+var tickets_unlocked=false
 var caught_pet={}
 var story=preload("res://core/story6.gd").new()
 var battle_engine=BattleEngineCls.new()
@@ -90,6 +91,8 @@ var saves=preload("res://ui/save_menu.gd").new()
 var managed_save=false
 var save_path="user://friends.cfg"
 var found=[]
+const FESTIVAL_PRIZE={"star":1,"gold":100}
+var festival_paid=false
 var lit=false
 var night=false
 var lighting=0.0
@@ -218,6 +221,7 @@ func _ready():
 		saves.setup(self)
 		if slots.message: info(slots.message,6.)
 		if not slots.blocked and (fresh_start or not FileAccess.file_exists(save_path)): save_game()
+	if lit and not festival_paid and not slots.blocked: award_festival()
 	bgm.setup(self)
 	_handle_capture_args()
 	if pending_opening and DisplayServer.get_name()!="headless":
@@ -389,6 +393,7 @@ func restore():
 		for j in items:
 			if j is int and j in [0,1,2] and j not in found: found.append(j)
 	lit=found.size()==3 and c.get_value("festival","lit",false)==true
+	festival_paid=c.get_value("festival","paid",false)==true
 	night=lit and c.get_value("festival","night",false)==true
 	var stored=c.get_value("island","friends",[])
 	if stored is Array:
@@ -442,6 +447,7 @@ func save_game(refresh_tasks=true):
 	life.journal.store_in(c)
 	c.set_value("festival","bells",found)
 	c.set_value("festival","lit",lit)
+	c.set_value("festival","paid",festival_paid)
 	c.set_value("festival","night",night)
 	c.set_value("island","friends",friends)
 	c.set_value("island","active",growth.captain().kind)
@@ -526,7 +532,9 @@ func sfx_impact(kind:String):
 		for i in n_samp:
 			var t=float(i)/22050.0
 			var v=0.0
-			if kind=="hit":
+			if kind=="dice":
+				v=exp(-58.0*t)*(sin(TAU*976.0*t)*.65+sin(TAU*1724.0*t)*.42+rng_s.randf_range(-.6,.6))
+			elif kind=="hit":
 				var f=lerpf(210.0,62.0,minf(1.0,t*14.0))
 				v=exp(-22.0*t)*(sin(TAU*f*t)*0.78+rng_s.randf_range(-0.35,0.35)*exp(-48.0*t))
 			elif kind=="heavy":
@@ -672,6 +680,7 @@ func _crossfade(id:String,warp:bool):
 	touch_input.reset()
 	if ui.joystick: ui.joystick.reset()
 	var curtain=ui.panel(ui.base,0,0,1280,720,"102c42",0)
+	ui.full_width(curtain,true)
 	curtain.mouse_filter=Control.MOUSE_FILTER_STOP
 	curtain.modulate.a=0.
 	ui.label(curtain,WorldLayoutData.get_region(id)["name"],0,297,1280,104,34,"fff0ba",true)
@@ -825,7 +834,7 @@ func _place_overhead_tag(tag:Control, world_pos:Vector3, w:float, placed:Array)-
 		tag.visible=false
 		return false
 	tag.visible=true
-	var q=camera.unproject_position(world_pos)
+	var q=camera.unproject_position(world_pos)-ui.base.position
 	var p2=Vector2(clampf(q.x-w*0.5,12.0,1268.0-w),clampf(q.y-42.0,104.0,602.0))
 	# Leave the left HUD / quest card and right minimap fully tappable.
 	if p2.y<254.0 and p2.x>1082.0-w: p2.x=1082.0-w
@@ -850,7 +859,7 @@ func update_tags():
 	var sign_pos=wb_world(art.PORCH)+Vector3.UP*1.82
 	ui.sign.visible=near_wb and found.size()==3 and not lit and unobstructed(sign_pos) and camera.is_position_in_frustum(sign_pos)
 	if ui.sign.visible:
-		var pos=camera.unproject_position(sign_pos)
+		var pos=camera.unproject_position(sign_pos)-ui.base.position
 		ui.sign.position=Vector2(clampf(pos.x-57,15,1150),clampf(pos.y-32,118,554))
 		placed.append(ui.sign.position)
 	for k in WILD_IDS:
@@ -2006,6 +2015,7 @@ func settle():
 	battle_book=""
 	caught_pet={}
 	album_new=false
+	tickets_unlocked=false
 	var b=battle_engine
 	if gate_challenge:
 		var j=life.journal
@@ -2049,6 +2059,7 @@ func settle():
 		if b.captured:
 			var pet=growth.capture(opponent,b.enemy.level)
 			caught_pet=pet
+			if not b.elite: tickets_unlocked=story.report_capture(opponent,Time.get_date_string_from_system())
 			if opponent in WILD_IDS and opponent not in friends:
 				friends.append(opponent)
 				album_new=true
@@ -2228,12 +2239,26 @@ func track(i):
 	if not route.is_empty(): goal=i
 
 
+func award_festival():
+	if not lit or festival_paid: return
+	var j=life.journal
+	j.gold+=FESTIVAL_PRIZE.gold
+	j.star_coins+=FESTIVAL_PRIZE.star
+	festival_paid=true
+	if save_game():
+		ui.festival_reward(FESTIVAL_PRIZE)
+	else:
+		festival_paid=false
+		j.gold-=FESTIVAL_PRIZE.gold
+		j.star_coins-=FESTIVAL_PRIZE.star
+
 func collect():
 	var k=goal
 	goal=-1
 	route.clear()
 	marker.hide()
 	if k==3:
+		if lit or found.size()!=3: return
 		lit=true
 		night=true
 		registry.set_entity_state("windbell_lantern_sign","lit")
@@ -2247,7 +2272,8 @@ func collect():
 		info("三枚风铃，终于凑齐了。" if found.size()==3 else "拾起一枚风铃     %d / 3"%found.size(),2.6)
 	else: return
 	refresh_quest()
-	save_game()
+	if k==3 and not festival_paid: award_festival()
+	else: save_game()
 
 
 

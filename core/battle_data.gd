@@ -46,6 +46,7 @@ const SPEC={
 }
 
 # Name, rarity, energy cost, attack scale per hit, effect, description, visual, hits
+const MIRROR_DAMAGE=6
 const MOVES={
 	"circuit":["星能循环",3,2,0.0,"circuit","本场耗尽星能，下轮+1能","charge",0],
 	"pact":["以血为祭",2,1,0.0,"pact","主动扣血加2力量，每轮一次","charge",0],
@@ -53,9 +54,9 @@ const MOVES={
 	"ember":["余烬",1,1,0.0,"ember","本场施加灼烧时格挡+2，每轮至多3次","charge",0],
 	"toxic":["剧毒之心",2,2,0.0,"toxic","本场施毒额外+1层","charge",0],
 	"chain":["连击本能",3,2,0.0,"chain","本场每轮第三次攻击追加5伤害","charge",0],
-	"mirror":["镜面护甲",3,2,0.0,"mirror","本场每获两次格挡反击3点","charge",0],
+	"mirror":["镜面护甲",3,2,0.0,"mirror","本场每获两次格挡反击%d点"%MIRROR_DAMAGE,"charge",0],
 	"crisis":["危机感知",2,1,0.0,"crisis","本场生命低于40%时伤害+30%","charge",0],
-	"shatter":["破釜沉舟",1,0,0.0,"shatter","清空盾，每5点换1能，上限2","guard",0],
+	"shatter":["破釜沉舟",1,0,0.0,"shatter","清盾，5/10/18/28/40点换1～5能","guard",0],
 	"furnace":["熔炉",1,0,0.0,"furnace","消耗敌方全部灼烧，等量格挡","guard",0],
 	"antidote":["毒素吸收",2,1,0.0,"antidote","消耗敌方全部中毒，等量回血","guard",0],
 	"transfer":["痛苦转移",2,1,0.0,"transfer","转移自身首个负面状态给敌人","guard",0],
@@ -103,7 +104,8 @@ const MOVES={
 }
 const POWERS=["circuit","pact","overflow","ember","toxic","chain","mirror","crisis"]
 const ONCE=POWERS+["focus","brace","spine","wellspring","blood_mana","reset"]
-const CD={"shatter":2,"furnace":1,"antidote":2,"transfer":2,"double_fire":2,"double_poison":3,"sting":1,"echo":3,"compress":2,"purify":1,"evade":2,"offering":1,"burnmark":1,"riposte":1,"mist":1,"bloom":2,"roots":1,"spring":1,"gather":1,"shell":1,"meteor":1,"moon":1,"bank_energy":1}
+const SHATTER_THRESHOLDS=[5,10,18,28,40]
+const CD={"furnace":1,"antidote":2,"transfer":2,"double_fire":2,"double_poison":3,"sting":1,"echo":3,"compress":2,"purify":1,"evade":2,"offering":1,"burnmark":1,"riposte":1,"mist":1,"bloom":2,"roots":1,"spring":1,"gather":1,"meteor":1,"moon":1,"bank_energy":1}
 const COMMON=["aim","focus","rush","reset","compress"]
 const SETS={
 	0:["blood_mana","gather","crack","roots","meteor","circuit","pact","crisis","offering","echo","mirror","shatter","wave","burnmark","bank_energy"],
@@ -122,6 +124,7 @@ static func pool(k):
 	return COMMON+SETS[k]
 
 static func limit(key):
+	if key=="shatter": return "全队每轮一次"
 	if key in ONCE: return "每场一次"
 	if key in CD: return "冷却%d轮"%CD[key]
 	return "可重复" if key in ["hit","guard"] else "每轮一次"

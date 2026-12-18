@@ -13,6 +13,10 @@ func snap(tag):
 	if DisplayServer.get_name()=="headless": return
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(folder.path_join("album_"+tag+".png"))
+func says(fragment):
+	for l in g.ui.overlay.get_child(-1).find_children("*","Label",true,false):
+		if fragment in l.text: return true
+	return false
 func press(label):
 	for btn in g.ui.overlay.get_child(-1).find_children("*","Button",true,false):
 		if btn.text==label:
@@ -46,8 +50,20 @@ func run():
 	pages.talk(3)
 	await snap("intro")
 	check(not press("领取图鉴奖励") and not g.claim_album(),"no early prize")
+	check(says("找工作吗") and press("我最近确实有点缺钱。"),"job opening")
+	check(says("星灵收藏家") and press("继续对话  ›"),"collector")
+	check(says("小莹") and press("继续对话  ›"),"research buyer")
+	check(press("有多少？") and says("600金币") and press("老板好！"),"intro done")
+	check(g.life.journal.collector_intro and not g.life.journal.album_paid,"intro persisted separately")
+	pages.talk(0)
+	check(says("白天上班"),"ying normal")
+	pages.talk(0)
+	check(says("他当初也是这么跟我说的"),"ying callback")
 	pages.close()
 	capture(1)
+	pages.talk(3)
+	check(press("你猜。") and says("还差8种"),"progress")
+	pages.close()
 	var seen=tasks.events.size()
 	capture(1)
 	check(g.album_count()==1 and tasks.events.size()==seen,"duplicate")
@@ -72,6 +88,7 @@ func run():
 	await snap("full")
 	g.close_book()
 	pages.talk(3)
+	check(press("奖金呢？") and says("少了你的"),"prize conversation")
 	await snap("ready")
 	var j=g.life.journal
 	var gold=j.gold
@@ -84,7 +101,10 @@ func run():
 	check(j.album_paid and j.gold==gold+600 and j.star_coins==stars+3,"correct payout")
 	check(not g.claim_album() and not g.ui.tasks.active(4),"single reward and archive")
 	var cfg=g.slots.decode(g.slots.encode(g.slots.read(path)))
-	check(cfg.get_value("town","album_paid",false),"portable")
+	check(cfg.get_value("town","album_paid",false) and cfg.get_value("town","collector_intro",false),"portable")
+	press("收下")
+	pages.talk(3)
+	check(says("没货") and not press("领取图鉴奖励"),"after reward")
 	g.queue_free()
 	await process_frame
 	start(dir)

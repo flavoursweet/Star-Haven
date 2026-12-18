@@ -30,7 +30,62 @@ func setup_battle(keys):
 	b.enemy.max_hp=500
 	return b
 
+func shield_loop():
+	var r=G.new()
+	r.setup(null)
+	var starter=r.captain()
+	starter.slots=["shatter"]
+	var whale=r.add(2,10,1)
+	whale.slots=["shell","shatter","mirror","wave"]
+	r.lead(whale.uid)
+	var b=B.new()
+	b.begin(r,8)
+	b.enemy.hp=500
+	b.enemy.max_hp=500
+	b.intent=[]
+	b.tutorial=true
+	b.resonant=""
+	check(b.execute_turn(4).ok and b.execute_turn(1).ok,"mirror setup")
+	b.end_turn()
+	b.intent=[]
+	var before=b.enemy.hp
+	check(b.execute_turn(1).ok and b.enemy.hp==before-6,"mirror across rounds")
+	var shell=b.player.skills[2]
+	var preview=b.preview_text(b.player,b.enemy,shell)
+	check(b.execute_turn(2).ok and preview=="格挡→%d"%b.player.shield,"shell preview")
+	var shield=b.player.shield
+	var amount=b.shatter_gain(shield)
+	var sk=b.player.skills[3]
+	b.action_forecast(b.player,b.enemy,sk)
+	check(b.energy==0 and b.player.shield==shield and not b.shatter_used,"forecast safe")
+	check(amount>=3 and b.execute_turn(3).ok and b.energy==amount and b.player.shield==0,"recycle")
+	check(not b.can_cast(2),"shell once per round")
+	check(b.switch_to(starter.uid),"swap")
+	b.player.shield=40
+	check(b.reason(b.player.skills[2])=="本轮已用","shared recycle")
+	b.end_turn()
+	b.intent=[]
+	check(not b.shatter_used and b.switch_to(whale.uid) and b.can_cast(2),"shell next round")
+	b.energy=0
+	for i in 5:
+		var threshold=[5,10,18,28,40][i]
+		check(b.shatter_gain(threshold-1)==i and b.shatter_gain(threshold)==i+1,"tier "+str(i))
+	b.player.shield=40
+	b.energy=5
+	check(not b.execute_turn(3).ok and b.player.shield==40,"full preserves block")
+	b.energy=4
+	check(b.execute_turn(3).ok and b.energy==5,"energy ceiling")
+
+	b.end_turn()
+	b.intent=[]
+	b.player.shield=40
+	b.energy=0
+	b.turn_total_energy=5
+	check(b.execute_turn(3).ok and b.energy==5,"recycle after ordinary budget exhausted")
+	check(b.execute_turn(1).ok and b.execute_turn(2).ok and not b.can_cast(3),"rebuild without infinite recycle")
+
 func rules():
+	shield_loop()
 	var union={}
 	for k in D.ROSTER_IDS:
 		if k==15: continue

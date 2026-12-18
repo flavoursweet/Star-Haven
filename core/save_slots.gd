@@ -1,5 +1,6 @@
 extends RefCounted
 # One writer per slot. Slot 1 keeps its pre-slot path.
+const Story=preload("res://core/story6.gd")
 const G=preload("res://core/growth.gd")
 const LIMIT=4194304
 const SECTIONS=["growth","story6","economy","town","festival","island","display","world"]
@@ -100,10 +101,14 @@ func valid(d):
 		var spawn=g.spawn.get(k)
 		if not spawn is Dictionary or not number(spawn.get("quality"),0,2) or not number(spawn.get("ready"),0,9999999999): return false
 	var s=d.story6
-	if not number(s.get("stage"),0,6) or not number(s.get("vouchers"),0,1) or not number(s.get("paid"),0,5): return false
+	if not number(s.get("stage"),0,6) or not number(s.get("vouchers"),0,1) or not number(s.get("paid"),0,Story.LIMIT): return false
+	var target=s.get("target",0)
+	if not target is int or (target!=0 and (target not in G.D.WILD_IDS or s.paid==0 or s.paid>=Story.LIMIT or s.paid%Story.BATCH!=0)): return false
 	if not number(s.get("last"),-1,5) or not s.get("day") is String or not s.get("rabbit_seen") is bool: return false
+	if not d.town.get("dice_won",false) is bool: return false
 	if not number(d.economy.get("gold")) or not number(d.economy.get("star_coins")): return false
 	if not d.town.get("album_paid",false) is bool: return false
+	if not d.town.get("collector_intro",false) is bool: return false
 	if not d.town.get("gate_pass",false) is bool: return false
 	if not distinct(d.town.get("seen"),[0,1,2,3]) or not distinct(d.town.get("pals"),[0,1,2,3]): return false
 	if not number(d.town.get("companion"),-1,3) or not d.town.get("melody") is bool: return false

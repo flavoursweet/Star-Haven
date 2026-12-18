@@ -13,6 +13,7 @@ var g
 var data
 var tune=[]
 var tab=0
+var ying_chats=0
 
 func setup(owner):
 	life=weakref(owner)
@@ -246,7 +247,16 @@ func track_story():
 		_: life.get_ref().approach(15)
 
 # Render only one frame of the current character in an isolated viewport.
+func open_dice():
+	if g.mode!="town_page" or life.get_ref().rooms.index!=3: return
+	var box=page(940,560)
+	var table=preload("res://ui/dice_table.gd").new()
+	ui.rect(table,box,0,0,940,560)
+	table.setup(g)
+
 func character(p,n):
+	if n==2 and life.get_ref().rooms.index==3:
+		ui.button(p,"掷骰子",29,75,245,50,open_dice,TEAL,PAPER,18)
 	var box=ui.panel(p,29,132 if n>=0 else 86,245,292,"b2ddd0" if n>=0 else "ffdf98",23)
 	var vc=ui.rect(SubViewportContainer.new(),box,0,0,245,292)
 	var vp=SubViewport.new()
@@ -301,8 +311,45 @@ func album_reward():
 		Icons.put(ui,card,key,32,6,96)
 		var amount=ui.panel(card,19,105,122,38,NAVY,18)
 		ui.label(amount,"+%d"%data.ALBUM_PRIZE[key],0,0,122,38,21,PAPER,true)
-	ui.label(p,"小奇数了三遍，这回可算没把自己也算进去。",20,250,610,40,17,TEAL,true)
+	ui.label(p,"小奇把钱往你手里一塞：“数数，够不够？”",20,250,610,40,17,TEAL,true)
 	ui.button(p,"收下",222,304,206,56,close,GOLD,INK,19)
+
+func finish_intro():
+	data.collector_intro=true
+	if not g.save_game(false):
+		data.collector_intro=false
+		g.info("对话进度未保存，图鉴奖励不受影响。",4.)
+	close()
+
+func collector_dialogue(p,step):
+	var who=data.NPCS[3]
+	ui.button(p,"查看图鉴",29,75,245,50,ui.open_album,TEAL,PAPER,18)
+	ui.label(p,who.name,308,88,545,47,26,INK,true,0)
+	var total=g.WILD_IDS.size()
+	var missing=total-g.album_count()
+	var prize=data.ALBUM_PRIZE
+	var lines=[]
+	if data.album_paid:
+		lines=[[who.line,"回头见。",close]]
+	elif missing==0:
+		lines=[
+			["哟，这么快就集齐了？看来我没看错人啊。","奖金呢？"],
+			["急什么，我还能少了你的不成？","领取图鉴奖励",album_reward]]
+	elif not data.collector_intro:
+		lines=[
+			["你好，美女，找工作吗？","我最近确实有点缺钱。"],
+			["那你可算找对人了！我是咱们镇上的星灵收藏家，想不想靠抓星灵发家致富？","继续对话  ›"],
+			["每抓到一种新的星灵，图鉴上就能点亮一个。要是有不想养的，就拿去卖给我手底下的小莹。","继续对话  ›"],
+			["等你把镇上这%d种星灵都集齐了，再来找我领一笔奖金。"%total,"有多少？"],
+			["%d金币，外加%d个星币。"%[prize.gold,prize.star],"老板好！",finish_intro]]
+	else:
+		lines=[
+			["怎么样，离发家致富还有多远？","你猜。"],
+			["我看看……还差%d种，接着努力啊。"%missing,"知道了。",close]]
+	var line=lines[step]
+	paragraph(p,line[0],309,133,546,158,22)
+	var action=line[2] if line.size()>2 else conversation.bind(3,step+1)
+	ui.button(p,line[1],495,310,363,60,action,GOLD,INK,19)
 
 func conversation(n,step=0,choice=0):
 	if n==2 and story.stage>=story.LAB:
@@ -312,27 +359,20 @@ func conversation(n,step=0,choice=0):
 	var active=story.CONTACT[s]==n
 	var who=data.NPCS[n]
 	var p=page(912,450)
-	ui.label(p,who.spot+"   /   "+["研究所打工人","商店老板","钟楼守钟人","小镇消息通","药店老板","彩票店老板"][n],34,18,690,48,22,TEAL,true,0)
-	character(p,-1 if step==1 else n)
+	ui.label(p,who.spot+"   /   "+["研究所打工人","商店老板","钟楼守钟人","星灵收藏家","药店老板","彩票店老板"][n],34,18,690,48,22,TEAL,true,0)
+	character(p,-1 if step==1 and n!=3 else n)
 	var text=who.line
 	if n==3:
-		var count=g.album_count()
-		var total=g.WILD_IDS.size()
-		var prize=data.ALBUM_PRIZE
-		if data.album_paid:
-			text="你那本图鉴我翻了三遍。下回谁再问我镇上有啥，我可算不用瞎编了！"
-		elif count==total:
-			text="嚯，真让你集齐了！说好的%d星币、%d金币，拿好。回头请我吃碗面就行。"%[prize.star,prize.gold]
-			ui.button(p,"领取图鉴奖励",588,310,270,60,album_reward,GOLD,INK,19)
-		elif count==0:
-			text="镇上有%d种野生星灵。打到残血，留两点星能扔球，别一激动给打趴了！集齐了来找我，%d星币、%d金币。"%[total,prize.star,prize.gold]
-		else:
-			text="点亮%d种了？还差%d种。可别抱九只桃桃兔来啊，我数的是种类，又不是开兔场。"%[count,total-count]
-		ui.button(p,"查看图鉴",29,75,245,50,ui.open_album,TEAL,PAPER,18)
+		collector_dialogue(p,step)
+		return
 	if active:
 		var lines=LINES[s]
 		text=lines[step] if step!=2 else lines[2][choice]
 	elif n==0 and s==story.DELIVERY: text="别忘了找彩票店老板签收条哈！"
+	elif n==0 and data.collector_intro and data.winter.phase!=data.winter.DELIVER:
+		ying_chats+=1
+		if ying_chats%4==2:
+			text="小奇是不是又跟你说抓星灵能发家致富了？他当初也是这么跟我说的。"
 	ui.label(p,"你怎么回答？" if step==1 else who.name,308,88,545,47,26,INK,true,0)
 	if step==1:
 		for i in 2:
@@ -393,9 +433,13 @@ func lottery(note="",reveal=false):
 	if life.get_ref().rooms.index!=4: return
 	var p=page(812,536)
 	ui.label(p,"明天就发财   /   彩票柜台",32,17,600,50,25,"943e30",true,0)
-	var left=story.remaining(Time.get_date_string_from_system())
+	var today=Time.get_date_string_from_system()
+	var left=story.remaining(today)
+	var target_id=story.wanted(today)
+	var bought=story.paid if story.day==today else 0
 	var prize_gold=story.PRIZES[story.last][1] if reveal else 0
-	var balance=ui.label(p,"金币 %d     ·     体验券 %d     ·     今日还可买 %d / 5 张"%[data.gold-prize_gold,story.vouchers,left],35,74,733,38,18,TEAL,true,0)
+	var summary="金币 %d    ·    体验券 %d    ·    本轮剩余 %d / %d 张    ·    今日已购 "+str(bought)+" / "+str(story.LIMIT)+" 张"
+	var balance=ui.label(p,summary%[data.gold-prize_gold,story.vouchers,left,story.BATCH],35,74,733,38,18,TEAL,true,0)
 	for i in 6:
 		var prize=story.PRIZES[i]
 		var card=ui.panel(p,32+(i%2)*378,125+(i/2)*61,368,53,"ffde91" if i==0 else "f2ead6",14)
@@ -405,9 +449,14 @@ func lottery(note="",reveal=false):
 	var result=ui.label(p,note if note else "即时开奖，可能未中奖。体验券不占购买次数。",26,316,760,63,19,"953c26",true)
 	var voucher=ui.button(p,"使用体验券",35,395,350,60,buy_ticket.bind(true),TEAL,PAPER,19)
 	voucher.disabled=story.vouchers<1
-	var cash=ui.button(p,"花 5 金币买一张",416,395,357,60,buy_ticket.bind(false),GOLD,INK,19)
-	cash.disabled=left<=0 or data.gold<5
-	ui.label(p,"仅限游戏金币   ·   每天按设备本地日期重置   ·   不影响主线进度",33,469,741,39,15,INK)
+	var cash=ui.button(p,"等待捕获"+ui.pet_name(target_id) if target_id else "今日已买完" if left<=0 else "花 %d 金币买一张"%story.PRICE,416,395,357,60,buy_ticket.bind(false),GOLD,INK,19)
+	cash.disabled=left<=0 or data.gold<story.PRICE
+	var tip="每轮 %d 张，抓到老板指定的星灵再开一轮。每天重置，体验券不占次数。"%story.BATCH
+	if target_id:
+		ui.portrait(p,target_id,61,463,56)
+		tip="新捕获一只%s就能再买 %d 张，不用上交。漫游指南里可以找到它。"%[ui.pet_name(target_id),story.BATCH]
+	elif not left: tip="今天的 %d 张已买完，明天再来吧。体验券仍可使用。"%story.LIMIT
+	ui.label(p,tip,121 if target_id else 33,466,640 if target_id else 741,48,16,TEAL if target_id else INK,true)
 
 	if not reveal: return
 	voucher.disabled=true
@@ -428,7 +477,7 @@ func lottery(note="",reveal=false):
 		result.show()
 		result.pivot_offset=result.size*.5
 		result.scale=Vector2.ONE*.7
-		balance.text="金币 %d     ·     体验券 %d     ·     今日还可买 %d / 5 张"%[data.gold,story.vouchers,left]
+		balance.text=summary%[data.gold,story.vouchers,left,story.BATCH]
 		ui.panel(target,0,0,368,53,"00000000",14,TEAL if prize_gold else "947969",3)
 		g.chime(880 if prize_gold else 392)
 		if prize_gold:
@@ -450,13 +499,13 @@ func lottery(note="",reveal=false):
 		if not p.is_visible_in_tree(): return
 		g.chime(1319 if prize_gold else 294)
 		voucher.disabled=story.vouchers<1
-		cash.disabled=left<=0 or data.gold<5
+		cash.disabled=left<=0 or data.gold<story.PRICE
 	)
 
 func buy_ticket(free):
 	if life.get_ref().rooms.index!=4 or g.mode!="town_page": return
 	var today=Time.get_date_string_from_system()
-	var valid=story.vouchers>0 if free else (story.remaining(today)>0 and data.gold>=5)
-	var note=story.draw(data,today,free)
+	var valid=story.vouchers>0 if free else (story.remaining(today)>0 and data.gold>=story.PRICE)
+	var note=story.draw(data,today,free,g.growth)
 	if not g.save_game(): note+="  ·  保存失败"
 	lottery(note,valid and DisplayServer.get_name()!="headless")

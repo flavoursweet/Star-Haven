@@ -52,7 +52,7 @@ func distribution():
 			if r.D.MOVES[key][1]>=3: high=true
 		if high: rare[q]+=1
 		misses[q]+=a.miss.size()
-		price_sum+=[5,10,50][q]
+		price_sum+=r.release_price(a)
 		r.pets.erase(a.uid)
 		r.team.erase(a.uid)
 	print("Quality ",totals," epic or better ",rare," missed nodes ",misses," subsidy avg ",price_sum/10000.)

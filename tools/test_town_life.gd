@@ -85,9 +85,19 @@ func run():
 		await process_frame
 
 	check(not l.guests[2].visible and not l.guests[3].visible,"day lock")
+	g.goal=3
+	g.collect()
+	check(not g.lit and not g.festival_paid,"no early festival payout")
+	var old_gold=j.gold
+	var old_stars=j.star_coins
 	g.found=[0,1,2]
 	g.goal=3
 	g.collect()
+	check(j.gold==old_gold+100 and j.star_coins==old_stars+1 and g.festival_paid,"festival payout")
+	g.goal=3
+	g.collect()
+	g.award_festival()
+	check(j.gold==old_gold+100 and j.star_coins==old_stars+1,"festival once")
 	check(l.guests[2].visible and l.guests[3].visible,"dusk")
 
 	travel(2,"town_page")
@@ -121,8 +131,21 @@ func run():
 	root.add_child(g)
 	await process_frame
 	j=g.life.journal
-	check(j.gold==4 and j.star_coins==0 and j.companion==3,"reload state intact")
+	check(g.festival_paid and j.gold==104 and j.star_coins==1 and j.companion==3,"reload state intact")
 	check(g.wild[1].visible and not g.wild[2].visible and g.wild[3].visible,"reload respawn timers")
+	check(legacy.load(file)==OK,"load festival save")
+	legacy.erase_section_key("festival","paid")
+	legacy.set_value("economy","gold",4)
+	legacy.set_value("economy","star_coins",0)
+	check(legacy.save(file)==OK,"make legacy save")
+	g.queue_free()
+	await process_frame
+	g=load("res://island.tscn").instantiate()
+	g.save_path=file
+	root.add_child(g)
+	await process_frame
+	check(g.life.journal.gold==104 and g.life.journal.star_coins==1,"legacy festival payout")
+	check(legacy.load(file)==OK and legacy.get_value("festival","paid",false) and legacy.get_value("economy","gold")==104,"persist migration")
 	if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("TOWN_LIFE ",count," FAILED ",errors)
 	quit(1 if errors else 0)

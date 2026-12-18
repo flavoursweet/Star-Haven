@@ -48,4 +48,20 @@ func run():
 	await snap("clinic")
 	p.lottery()
 	await snap("lottery")
+	for i in g.story.BATCH-1:
+		g.story.draw(g.life.journal,Time.get_date_string_from_system(),false,g.growth)
+	p.buy_ticket(false)
+	await create_timer(1.6).timeout
+	await snap("target")
+	p.close()
+	g.life.rooms.leave()
+	g.ui.town_guide()
+	await snap("guide")
+	g.opponent=g.story.target
+	g.battle_engine.begin(g.growth,g.opponent)
+	g.battle_engine.item_turn("ball1",1,true)
+	g.settle()
+	preload("res://ui/victory.gd").show(g.ui)
+	await create_timer(.6).timeout
+	await snap("unlock")
 	quit()

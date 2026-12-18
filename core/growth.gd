@@ -5,6 +5,8 @@ const ITEMS={
 	"ball1":["普通星灵球",20,1.],"ball2":["高级星灵球",50,1.5],"ball3":["特级星灵球",120,2.],
 	"hp1":["小生命药水",15,12],"hp2":["中生命药水",35,30],"hp3":["大生命药水",65,60],
 	"en1":["小星能药水",20,1],"en2":["中星能药水",45,2],"en3":["大星能药水",80,3]}
+const QUALITY_COST=[60,180]
+const MISS_RATE=[25,10,0]
 const WEIGHTS=[[400,180,60,9,1],[350,250,150,45,5],[150,300,300,160,40]]
 var pets={}
 var team=[]
@@ -79,13 +81,13 @@ func reserved(p,key):
 		if key in group.cards: return true
 	return false
 
-func roll(p,node,lesson=false):
+func roll(p,node):
 	var pool=D.pool(p.kind).filter(func(k): return k not in p.known and not reserved(p,k))
 	if pool.is_empty(): return "技能池已学完"
-	if not lesson and p.streak<1 and rng.randi_range(1,100)<=[25,10,0][p.q]:
+	if p.streak<1 and rng.randi_range(1,100)<=MISS_RATE[p.q]:
 		p.streak+=1
 		p.miss.append(node)
-		return "未领悟，可补习"
+		return "本次未领悟"
 	var cards=[]
 	for i in mini(3,pool.size()):
 		var buckets=[[],[],[],[],[]]
@@ -171,18 +173,26 @@ func use(p,key):
 	learn(p,key)
 	return "已学会 "+D.MOVES[key][0]
 
-func lesson(p):
-	if p.miss.is_empty(): return "没有需要补习的节点"
-	if journal.gold<60: return "补习需要 60 金币"
-	var result=roll(p,p.miss[0],true)
-	if result=="技能池已学完": return result
-	p.miss.pop_front()
-	journal.gold-=60
-	return "补习成功 · "+result
+func promote(uid:int,expected:int,persist:Callable)->bool:
+	if uid not in pets or expected<0 or expected>=QUALITY_COST.size(): return false
+	var pet=pets[uid]
+	var cost=QUALITY_COST[expected]
+	if pet.q!=expected or journal.gold<cost: return false
+	pet.q+=1
+	journal.gold-=cost
+	if persist.call(): return true
+	pet.q=expected
+	journal.gold+=cost
+	return false
+
+func release_price(p)->int:
+	var stats=D.get_pet(p.kind,p.level)
+	var score:int=stats.atk+stats.def+floori(stats.max_hp/8.0)+floori((stats.crit+stats.dodge)/4.0)
+	return [8,16,55][p.q]+clampi(score-7,0,35)
 
 func release(id):
 	if id not in pets or id in team or pets[id].locked or pets[id].kind==0: return "请先解除锁定并移出队伍"
-	var pay=[5,10,50][pets[id].q]
+	var pay=release_price(pets[id])
 	journal.gold+=pay
 	pets.erase(id)
 	return "研究补贴 +%d 金币"%pay

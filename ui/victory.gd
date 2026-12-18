@@ -22,6 +22,8 @@ static func show(ui):
 		if g.album_new: subtitle+="  ·  图鉴 %d/%d"%[g.album_count(),g.WILD_IDS.size()]
 		if gold: g.chime(1568)
 	ui.label(head,"战斗胜利" if pet.is_empty() else "收服成功",124,9,390,48,32,"ffdc7a",true,0)
+	if g.tickets_unlocked:
+		ui.label(head,"彩票店再开放 %d 张"%g.story.BATCH,290,15,245,38,18,"a1efda",true)
 	if g.battle_book: Icons.put(ui,head,"book"+str(D.MOVES[g.battle_book][1]+1),121,52,42)
 	ui.label(head,subtitle,169 if g.battle_book else 125,56,375 if g.battle_book else 418,34,17,"daf5ec",true,0)
 	var purse=ui.panel(head,553,20,150,64,"102f44",32,"eebd59",2)

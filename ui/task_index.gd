@@ -122,7 +122,7 @@ func hint(g,k):
 	if k==2:
 		return g.life.journal.winter.HINTS[states[k]]
 	if g.lit: return "风灯亮了，星冠也有了归属。"
-	if states[k]==3: return "风铃齐了，风车旁的灯还暗着。"
+	if states[k]==3: return "风铃齐了，风车旁的灯还暗着。  奖励 %d 星币、%d 金币"%[g.FESTIVAL_PRIZE.star,g.FESTIVAL_PRIZE.gold]
 	return "昨夜的风把三枚风铃吹散在镇里。    %d / 3"%states[k]
 
 func focus(g,k):

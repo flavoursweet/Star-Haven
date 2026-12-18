@@ -31,11 +31,18 @@ func run():
 		for key in pool: check(pool.count(key)==1 and key in D.MOVES,"valid "+key)
 		var trial=r.add(k,16,0)
 		check(trial.known.size()+trial.miss.size()+r.pending(trial).size()==6 and trial.streak<=1,"history")
-		if not trial.miss.is_empty():
-			var n=r.pending(trial).size()
-			j.gold=60
-			r.lesson(trial)
-			check(j.gold==0 and r.pending(trial).size()==n+1,"lesson")
+		var original=trial.duplicate(true)
+		var ok=func(): return true
+		j.gold=59
+		check(not r.promote(trial.uid,0,ok) and j.gold==59 and trial==original,"insufficient funds")
+		j.gold=240
+		check(not r.promote(trial.uid,0,func(): return false) and j.gold==240 and trial==original,"save rollback")
+		check(r.promote(trial.uid,0,ok) and j.gold==180 and trial.q==1,"normal quality")
+		check(not r.promote(trial.uid,0,ok) and j.gold==180,"stale confirmation")
+		original.q=2
+		check(r.promote(trial.uid,1,ok) and j.gold==0 and trial==original,"preserve skill history")
+		j.gold=500
+		check(not r.promote(trial.uid,2,ok) and j.gold==500,"max quality")
 	var extra=r.add(1,5,0)
 	check(extra.uid!=2 and extra.kind==1 and extra.uid not in r.team,"duplicate")
 	j.gold=0
@@ -43,8 +50,16 @@ func run():
 	check(r.stock.hp1==2,"funds")
 	r.release(1)
 	check(1 in r.pets,"locked")
+	var quote=r.release_price(extra)
+	extra.hp=0
+	check(quote==16 and r.release_price(extra)==quote,"research ignores wounds")
+	var sample=extra.duplicate(true)
+	sample.level=16
+	check(r.release_price(sample)>quote,"research stats")
+	sample.q=2
+	check(r.release_price(sample)>55,"research quality")
 	r.release(extra.uid)
-	check(j.gold==5 and not r.pets.has(extra.uid),"research")
+	check(j.gold==quote and not r.pets.has(extra.uid),"research")
 	j.gold=1000
 	r.buy("aim")
 	var learner=r.add(9,1,0)

@@ -38,13 +38,21 @@ func _ready():
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 	add_child(ui)
+	ui.center_layout(self)
 	ui.font=preload("res://assets/fonts/noto_sc_medium.otf")
 	ui.bold=FontVariation.new()
 	ui.bold.base_font=ui.font
 	ui.bold.variation_embolden=.28
 	var art=ui.rect(TextureRect.new(),self,0,0,1280,720)
+	ui.full_width(art)
+	var cover=ShaderMaterial.new()
+	cover.shader=preload("res://shaders/title_wide.gdshader")
+	art.material=cover
+	var fit=func(): cover.set_shader_parameter("ratio",art.size.x/1280.)
+	art.resized.connect(fit)
+	fit.call()
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.stretch_mode=TextureRect.STRETCH_SCALE
 	art.texture=preload("res://assets/cover_wonder.jpg")
 	for pt in [Vector2(72,390),Vector2(980,64),Vector2(1216,138),Vector2(860,408),Vector2(455,642)]:
 		spark(self,pt)
@@ -206,6 +214,7 @@ func play_opening_cg(is_fresh_reset:bool):
 	cg_layer.color=Color("0c1828")
 	cg_layer.mouse_filter=Control.MOUSE_FILTER_STOP
 	var stage=ui.rect(Control.new(),cg_layer,0,0,1280,720)
+	ui.full_width(stage,true)
 	stage.clip_contents=true
 	stage.mouse_filter=Control.MOUSE_FILTER_STOP
 	stage.gui_input.connect(func(e):
@@ -270,6 +279,7 @@ func _enter_island(with_opening_duel:bool, is_fresh_reset:bool):
 	if new_btn: new_btn.hide()
 	if pulse: pulse.kill()
 	var fade=ui.rect(ColorRect.new(),self,0,0,1280,720)
+	ui.full_width(fade)
 	fade.color=Color("fff9ec00")
 	fade.mouse_filter=Control.MOUSE_FILTER_STOP
 	await fade.create_tween().tween_property(fade,"color:a",.68,.26).finished

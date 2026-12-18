@@ -162,7 +162,7 @@ func tick(dt):
 	var clerk_name:String=["","小莹","药店老板","小翔","彩票店老板"][index]
 	var close_enough:bool=actor.position.z<=0.1
 	control.text=("交谈 · %s  E" if (close_enough and not ui.touch_ui_active) else "%s")%clerk_name if close_enough else clerk_name
-	var head_screen:Vector2=g.camera.unproject_position(clerk.global_position+Vector3.UP*2.05)
+	var head_screen:Vector2=g.camera.unproject_position(clerk.global_position+Vector3.UP*2.05)-ui.base.position
 	control.position=Vector2(clampf(head_screen.x-94.0,40.0,1080.0),clampf(head_screen.y-42.0,96.0,560.0))
 
 func leave():

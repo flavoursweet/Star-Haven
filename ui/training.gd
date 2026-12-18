@@ -117,7 +117,7 @@ func list_pets(index):
 	offset=clampi(index,0,(ids.size()-1)/6)
 	var p=frame({"team":"星灵仓库","clinic":"爪印诊所","lab":"星灵研究所","use":"选择使用对象"}[section],inventory if section=="use" else Callable())
 	if section=="team": ui.button(p,"星灵图鉴",716,22,115,44,g.ui.collection.bind(1,0),TEAL,PAPER,16)
-	var tips={"team":"前三个队伍位置可出战。点管理调整技能、携带和锁定。","clinic":"花 5 金币让队伍和仓库里的全部星灵回满生命，倒下的星灵也能恢复。","lab":"补习每次 60 金币。送研只能选择未锁定的仓库星灵，送出后无法找回。","use":r.item_name(item) if item!="" else ""}
+	var tips={"team":"前三个队伍位置可出战。点管理调整技能、携带和锁定。","clinic":"花 5 金币让队伍和仓库里的全部星灵回满生命，倒下的星灵也能恢复。","lab":"提升品质，今后更容易领悟稀有技能。送研仅限未锁定的仓库星灵。","use":r.item_name(item) if item!="" else ""}
 	ui.label(p,tips[section],36,73,906,38,16,TEAL,true,0)
 	for i in 6:
 		var j=offset*6+i
@@ -136,8 +136,8 @@ func list_pets(index):
 		if section=="clinic":
 			ui.label(card,"已满血" if a.hp==stats.hp else ("已倒下" if not a.hp else "受伤"),335,39,100,28,16,TEAL if a.hp==stats.hp else "b4542e",true)
 			continue
-		var text={"team":"管理","lab":"查看","use":"使用"}[section]
-		if section!="use" and r.pending(a): text="领悟 · %d"%a.choices.size()
+		var text={"team":"管理","lab":"提升品质" if a.q<r.QUALITY_COST.size() else "查看 · 已满品","use":"使用"}[section]
+		if section=="team" and r.pending(a): text="领悟 · %d"%a.choices.size()
 		ui.button(card,text,302,40,137,48,select_pet.bind(id),TEAL,PAPER,15)
 	nav(p,ids.size(),offset,list_pets)
 	if section=="clinic":
@@ -171,7 +171,7 @@ func select_pet(id):
 		save(r.use(a,item))
 		if r.stock.get(item,0)>0: list_pets(offset)
 		else: inventory()
-	elif r.pending(a): open_choice(id)
+	elif section=="team" and r.pending(a): open_choice(id)
 	else: detail(0)
 
 func feed_fruit(a):
@@ -242,8 +242,13 @@ func detail(page_no=-1):
 		ui.button(p,"上一页",445,481,122,45,detail.bind(skill_page-1),SOFT,INK,16).disabled=skill_page==0
 		ui.button(p,"下一页",600,481,122,45,detail.bind(skill_page+1),SOFT,INK,16).disabled=(skill_page+1)*10>=a.known.size()
 	if section=="lab":
-		ui.button(p,"补习  60 金币",36,370,182,50,change.bind("learn"),TEAL,PAPER,16).disabled=a.miss.is_empty()
-		ui.button(p,"送交研究所",36,438,182,50,confirm_release,GOLD,INK,16).disabled=a.locked or selected in r.team or a.kind==0
+		var full=a.q>=r.QUALITY_COST.size()
+		var text="已达金色品质" if full else "升至%s · %d 金币"%[D.QUALITY[a.q+1],r.QUALITY_COST[a.q]]
+		ui.button(p,text,36,370,182,50,confirm_quality,TEAL,PAPER,16).disabled=full
+		var tip="在星灵仓库选择待领悟的技能。" if r.pending(a) else "提升品质不会改变攻防或重抽已有技能。"
+		if a.level>=D.NODES.back(): tip="已过最后一次升级领悟，提升品质不会增加技能。"
+		ui.label(p,tip,242,527,702,26,15,INK,true,0)
+		ui.button(p,"送研 · %d 金币"%r.release_price(a),36,438,182,50,confirm_release,GOLD,INK,16).disabled=a.locked or selected in r.team or a.kind==0
 	else:
 		ui.button(p,"设为首发",36,362,182,47,change.bind("lead"),TEAL,PAPER,16).disabled=a.hp<=0
 		ui.button(p,"移入仓库" if selected in r.team else "加入队伍",36,419,182,47,change.bind("team"),GOLD,INK,16).disabled=(selected in r.team and r.team.size()==1) or (selected not in r.team and r.team.size()==3)
@@ -265,7 +270,6 @@ func change(action):
 	var a=r.pets[selected]
 	var msg="已更新"
 	match action:
-		"learn": msg=r.lesson(a)
 		"lock": a.locked=not a.locked
 		"lead":
 			if selected not in r.team and r.team.size()==3:
@@ -282,14 +286,50 @@ func change(action):
 		g.chosen=r.captain().kind
 		g.new_buddy()
 	save(msg)
-	if action=="learn" and r.pending(a): open_choice(selected)
-	else: detail()
+	detail()
+
+func confirm_quality():
+	var a=r.pets[selected]
+	if section!="lab" or a.q>=r.QUALITY_COST.size(): return
+	var q=a.q
+	var cost=r.QUALITY_COST[q]
+	var p=frame("小莹  /  提升品质",detail)
+	var card=ui.panel(p,35,88,910,188,"e6f0e7",22)
+	ui.portrait(card,a.kind,22,14,160)
+	ui.label(card,"%s  #%d   Lv.%d"%[ui.pet_name(a.kind),selected,a.level],212,16,650,44,23,INK,true,0)
+	for i in 2:
+		var box=ui.panel(card,212+i*367,74,282,87,"fff2cb" if q+i==2 else PAPER,16)
+		ui.label(box,D.QUALITY[q+i],0,5,282,40,23,COLORS[q+i],true)
+		ui.label(box,"基础领悟失败率  %d%%"%r.MISS_RATE[q+i],0,43,282,35,17,INK,true)
+	ui.label(card,"→",495,79,82,72,33,TEAL,true)
+	var next=0
+	for lv in D.NODES:
+		if lv>a.level:
+			next=lv
+			break
+	var hint="下次领悟在 %d 级，品质越高，越容易出现稀有技能。"%next
+	if not next: hint="已过最后一次升级领悟（%d 级），升品不会再带来新技能。"%D.NODES.back()
+	elif a.streak: hint="上次未领悟，%d 级领悟必成。升品仍可提高稀有技能出现的概率。"%next
+	ui.label(p,hint,32,285,916,48,20,TEAL if next else "ad4628",true)
+	ui.label(p,"升品必成，不改变战斗属性，不重抽已学或待选技能，也不补回错过的领悟。",32,334,916,40,17,INK)
+	var left=r.journal.gold-cost
+	ui.label(p,"升级后剩余 %d 金币"%left if left>=0 else "还差 %d 金币"%(-left),32,385,916,42,19,TEAL if left>=0 else "ad4628",true)
+	ui.button(p,"取消",164,454,254,65,detail,SOFT,INK,20)
+	ui.button(p,"确认提升 · %d 金币"%cost,502,454,314,65,promote.bind(selected,q),GOLD,INK,20).disabled=left<0
+
+func promote(uid,q):
+	if g.mode!="town_page" or section!="lab" or selected!=uid or uid not in r.pets or r.pets[uid].q!=q: return
+	if r.promote(uid,q,g.save_game.bind(false)):
+		g.chime(988)
+		note="%s 品质提升成功！  %s → %s"%[ui.pet_name(r.pets[uid].kind),D.QUALITY[q],D.QUALITY[q+1]]
+	else: note="未能提升品质，未扣除金币。"
+	detail()
 
 func confirm_release():
 	var a=r.pets[selected]
 	var p=pages.page(610,298)
 	ui.label(p,"确认送交研究所？",30,24,390,44,23,INK,true,0)
-	ui.label(p,"%s #%d · %s · Lv.%d\n领取 %d 金币后，永久失去该个体和它的技能。"%[ui.pet_name(a.kind),selected,D.QUALITY[a.q],a.level,[5,10,50][a.q]],12,86,586,87,18,INK,true)
+	ui.label(p,"%s #%d · %s · Lv.%d\n领取 %d 金币后，永久失去该个体和它的技能。"%[ui.pet_name(a.kind),selected,D.QUALITY[a.q],a.level,r.release_price(a)],12,86,586,87,18,INK,true)
 	ui.button(p,"取消",62,201,205,54,detail,TEAL,PAPER)
 	ui.button(p,"确认送出",342,201,205,54,send_pet,GOLD,INK)
 

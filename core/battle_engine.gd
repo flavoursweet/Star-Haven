@@ -55,6 +55,7 @@ func _run_action_beat(actor: Dictionary, target: Dictionary, skill: Dictionary, 
 var party={}
 var active=0
 var rng=RandomNumberGenerator.new()
+var shatter_used=false
 var swapped=false
 var potions=0
 var intent=[]
@@ -146,6 +147,7 @@ func begin(roster,k,trial=false,is_gate=false,is_elite=false):
 	gate=is_gate
 	blade_pending=false
 	swapped=false
+	shatter_used=false
 	potions=0
 	turn=0
 	played_this_turn=0
@@ -267,6 +269,13 @@ func cost_of(sk)->int:
 	if sk.key in ["hit","guard"]: return sk.cost
 	return maxi(0,sk.cost-int(resonance(sk)=="discount")-int(player.get("discount",false)))
 
+func shatter_gain(shield:int)->int:
+	var gain:=0
+	for threshold in Data.SHATTER_THRESHOLDS:
+		if shield<threshold: break
+		gain+=1
+	return mini(gain,maxi(0,Data.TURN_ENERGY_CAP-energy))
+
 func reason(sk)->String:
 	var k=sk.key
 	if not k: return "未领悟"
@@ -274,10 +283,13 @@ func reason(sk)->String:
 	if k in player.used: return "本轮已用"
 	if k in player.cd: return "冷却 %d 轮"%player.cd[k]
 	if k=="reset" and not player.cd.values().any(func(v): return v>1): return "无冷却"
-	if k=="shatter" and player.shield<5: return "需5格挡"
+	if k=="shatter":
+		if shatter_used: return "本轮已用"
+		if energy>=Data.TURN_ENERGY_CAP: return "星能已满"
+		if player.shield<Data.SHATTER_THRESHOLDS[0]: return "需5格挡"
 	if k=="wave" and player.shield<2: return "需2格挡"
 	if k in ["blood_mana","offering"] and player.hp<=(6 if k=="blood_mana" else 4): return "生命不足"
-	if k in ["gather","blood_mana","shatter"] and turn_total_energy>=Data.TURN_ENERGY_CAP: return "星能上限"
+	if k in ["gather","blood_mana"] and turn_total_energy>=Data.TURN_ENERGY_CAP: return "星能上限"
 	if k in ["double_fire","furnace"] and not enemy.statuses.has("burn"): return "需灼烧"
 	if k in ["double_poison","antidote"] and not enemy.statuses.has("poison"): return "需中毒"
 	if k in ["transfer","purify"] and not NEGATIVE.any(func(st): return player.statuses.has(st)): return "无负面状态"
@@ -344,7 +356,7 @@ func block(u,raw_amount,events,active_cast:bool=true):
 		u.blocks+=1
 		if u.blocks==2:
 			u.blocks=0
-			lose(enemy,3,"镜甲",events)
+			lose(enemy,Data.MIRROR_DAMAGE,"镜甲",events)
 	events.append({"type":"shield","side":u.side,"amount":amt})
 	if u.side=="player" and u.id==8 and active_cast and u.elephant_stacks<3:
 		add_status(u,"tough",1)
@@ -447,9 +459,15 @@ func special(a,b,k,events,forecast):
 		popup(a,Data.MOVES[k][0],events)
 	match k:
 		"shatter":
-			var amount=mini(2,int(a.shield)/5)
-			a.shield=0
-			if not forecast: _grant_energy(events,amount)
+			var amount=shatter_gain(a.shield)
+			if amount>0:
+				a.shield=0
+				if not forecast:
+					# 清盾可突破本轮累计回能预算，仍占用普通回能额度。
+					shatter_used=true
+					energy+=amount
+					turn_total_energy+=amount
+					popup(a,"星能 +%d"%amount,events)
 		"furnace":
 			block(a,b.statuses.get("burn",0),events)
 			b.statuses.erase("burn")
@@ -755,6 +773,7 @@ func preview_text(a,b,sk):
 			text="扣血%d"%actual.hp
 		parts.append(text)
 	var g:=guard_value(a,sk)
+	if sk.key=="shell" and a.side=="player": return "格挡→%d"%(roundi(a.shield*1.5)+g)
 	if g>0: parts.append("格挡%d"%g)
 	if a.side=="player":
 		match sk.key:
@@ -767,7 +786,6 @@ func preview_text(a,b,sk):
 				parts.append("+2能" if (dc>=2 or a.shield>=roundi(float(a.def)*1.6)) else "+1能")
 			"bank_energy": parts.append("下轮+2能")
 			"brace": parts.append("坚韧2 留盾")
-			"shell": parts.append("现盾×1.5")
 			"spine": parts.append("荆棘2")
 			"spring":
 				parts.append("再生3")
@@ -798,10 +816,13 @@ func preview_text(a,b,sk):
 			"thorns","spine": parts.append("荆棘2")
 			"tough": parts.append("坚韧2")
 			"gleam": parts.append("暴+10%")
+	if sk.key=="mirror":
+		if sk.key in a.powers: return "反击%d · %d/2"%[Data.MIRROR_DAMAGE,a.blocks]
+		return "每2次格挡反击%d"%Data.MIRROR_DAMAGE
 	if sk.key in Data.POWERS: return "本场持续"
 	if a.side=="player":
 		match sk.key:
-			"shatter": return "星能+%d"%mini(2,int(a.shield)/5)
+			"shatter": return "清盾 回%d能"%shatter_gain(a.shield)
 			"furnace": return "格挡+%d"%b.statuses.get("burn",0)
 			"antidote": return "回血%d"%mini(a.max_hp-a.hp,b.statuses.get("poison",0))
 			"double_fire": return "灼烧→%d"%mini(10,b.statuses.get("burn",0)*2)
@@ -992,6 +1013,7 @@ func end_turn():
 		if is_same(u,player): decay(u,"vulnerable")
 	turn+=1
 	swapped=false
+	shatter_used=false
 	potions=0
 	played_this_turn=0
 	attacked_this_turn=false

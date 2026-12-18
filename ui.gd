@@ -65,6 +65,37 @@ var hint_lbl:Label
 var touch_ui_active:bool=false
 
 
+# Center the existing HUD; the camera renders into both side margins.
+func center_layout(root:Control):
+	root.set_anchors_preset(Control.PRESET_CENTER)
+	root.offset_left=-640
+	root.offset_right=640
+	root.offset_top=-360
+	root.offset_bottom=360
+	if OS.has_feature("web"):
+		get_window().size_changed.connect(_fit_landscape,CONNECT_DEFERRED)
+		_fit_landscape()
+
+func _fit_landscape():
+	var win=get_window()
+	var wide=win.size.x*9>win.size.y*16
+	var aspect=Window.CONTENT_SCALE_ASPECT_EXPAND if wide else Window.CONTENT_SCALE_ASPECT_KEEP
+	if win.content_scale_aspect!=aspect: win.content_scale_aspect=aspect
+
+func full_width(node:Control,zoom=false):
+	var viewport=get_viewport()
+	var resize=func():
+		var width=maxf(1280.,viewport.get_visible_rect().size.x)
+		if zoom:
+			node.pivot_offset=Vector2(640,360)
+			node.scale=Vector2.ONE*(width/1280.)
+		else:
+			node.position.x=(1280.-width)*.5
+			node.size.x=width
+	viewport.size_changed.connect(resize)
+	node.tree_exiting.connect(func(): viewport.size_changed.disconnect(resize),CONNECT_ONE_SHOT)
+	resize.call()
+
 func rect(node,parent,x,y,w,h):
 	parent.add_child(node)
 	node.position=Vector2(x,y)
@@ -184,6 +215,7 @@ func build(g):
 		sfb.font_weight=700
 		bold=sfb
 	base=rect(Control.new(),self,0,0,1280,720)
+	center_layout(base)
 	world=rect(Control.new(),base,0,0,1280,720)
 	for i in [1,2,3,8,9,10,11,12,13]:
 		var nm:String=pet_name(i)
@@ -280,6 +312,21 @@ func _currency_icon(parent:Control, is_gold:bool, x:float, y:float, d:float):
 			]),Color("ffe570"))
 	)
 	return c
+
+func festival_reward(prize):
+	var card=panel(world,450,116,380,60,"12324bf2",26,"ffe39c",2,4)
+	label(card,"风灯节奖励",12,0,128,60,20,"ffe39c",true)
+	for i in 2:
+		var key=["star","gold"][i]
+		ItemIcons.put(self,card,key,144+104*i,9,42)
+		label(card,"+%d"%prize[key],188+104*i,0,72,60,21,WHITE,true,0)
+	card.modulate.a=0
+	var tween=card.create_tween()
+	tween.tween_property(card,"modulate:a",1.,.2)
+	tween.parallel().tween_property(card,"position:y",100.,.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(3.)
+	tween.tween_property(card,"modulate:a",0.,.35)
+	tween.tween_callback(card.queue_free)
 
 func refresh_currency(gold_val:int, star_val:int):
 	if gold_lbl: gold_lbl.text=str(gold_val)
@@ -378,6 +425,7 @@ func modal(w,h):
 	overlay.show()
 	overlay.move_to_front()
 	var fog=panel(overlay,0,0,1280,720,"0b263a99",0)
+	full_width(fog)
 	fog.mouse_filter=Control.MOUSE_FILTER_STOP
 	return panel(overlay,(1280-w)/2,(720-h)/2,w,h,"fff9e9",30,"ffffff",3,10)
 
@@ -880,7 +928,7 @@ func update_intent():
 
 func position_intent():
 	if not is_instance_valid(intent_panel) or not is_instance_valid(game.rival): return
-	var pos=game.camera.unproject_position(game.rival.global_position+Vector3.UP*2.76)
+	var pos=game.camera.unproject_position(game.rival.global_position+Vector3.UP*2.76)-base.position
 	intent_panel.position=Vector2(clampf(pos.x-intent_panel.size.x*.5,20,1260-intent_panel.size.x),clampf(pos.y-65,171,330))
 
 func record_actions(res):
@@ -931,7 +979,7 @@ func duel_update(msg, animate_bars:bool=false):
 		var value=btn.get_node("Value")
 		var text=eng.preview_text(pu,eu,sk)
 		var reason=eng.reason(sk)
-		if reason: text=reason
+		if reason and not (sk.key=="mirror" and sk.key in pu.powers): text=reason
 		btn.get_node("Cost/Amount").text=str(eng.cost_of(sk))
 		var star=btn.get_node("Resonance")
 		var bonus=eng.resonance(sk)
@@ -978,6 +1026,7 @@ func chapter1_victory_cg():
 	root_cg.color=Color("0d1828")
 	root_cg.mouse_filter=Control.MOUSE_FILTER_STOP
 	var stage=rect(Control.new(),root_cg,0,0,1280,720)
+	full_width(stage,true)
 	stage.clip_contents=true
 	stage.mouse_filter=Control.MOUSE_FILTER_STOP
 	var cg_tex=rect(TextureRect.new(),stage,0,0,1280,720)
@@ -1130,7 +1179,9 @@ func town_guide():
 		var x=36+i%2*348
 		var y=106+floori(i/2.)*55
 		button(page,game.art.STOPS[i][0]+"      ›",x,y,328,52,game.visit.bind(i),MINT if i%3==0 else "f0dcaf",WHITE if i%3==0 else INK,19)
-	label(page,"想切磋？点击任意城镇星灵自动寻路：",36,442,420,34,16,INK,true,0)
+	var target=game.story.wanted(Time.get_date_string_from_system())
+	var hint="彩票店老板想看新捕获的%s，抓到再开放 %d 张，不用上交。"%[pet_name(target),game.story.BATCH] if target else "想切磋？点击任意城镇星灵自动寻路："
+	label(page,hint,36,442,680,34,16,INK,true,0)
 	var town_pets:Array[int]=[1,2,3,8,9,10,11,12,13]
 	for idx in town_pets.size():
 		var k:int=town_pets[idx]
@@ -1138,7 +1189,7 @@ func town_guide():
 		var row:int=idx/5
 		var remaining=maxi(0,game.growth.spawn[k].ready-int(Time.get_unix_time_from_system()))
 		var title=pet_name(k)+(" 休息" if remaining else " Lv."+str(BattleDataRef.LEVELS[k]))
-		var btn=button(page,title,36+col*137,482+row*54,128,44,game.find_pet.bind(k),GOLD,INK,15)
+		var btn=button(page,title,36+col*137,482+row*54,128,44,game.find_pet.bind(k),MINT if k==target else GOLD,WHITE if k==target else INK,15)
 		btn.disabled=not (game.wild_map.has(k) and game.wild_map[k].visible)
 
 func town_notes():
