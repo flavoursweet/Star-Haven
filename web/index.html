@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>星灵群岛 · 风铃小镇 0.5</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100dvh;height:100%;overflow:hidden;background:#12324c;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}#sl-land-bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;display:none;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;background:rgba(19,54,81,0.92);border:2px solid #ffdc73;color:#fff9e4;font:600 14px/1.2 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.38);white-space:nowrap;}#sl-land-btn{background:#ffce58;color:#173854;border:0;border-radius:999px;padding:7px 14px;font:700 14px/1 sans-serif;cursor:pointer;}#sl-land-close{background:transparent;color:#cde4f0;border:0;font:700 16px/1 sans-serif;padding:2px 4px;cursor:pointer;}#sl-fs-mini{position:fixed;bottom:max(6px,env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));z-index:9998;display:none;background:rgba(19,54,81,0.72);border:1px solid rgba(255,220,115,0.65);color:#fff6d6;border-radius:999px;padding:5px 12px;font:600 12px/1 sans-serif;}</style><script>window.addEventListener('DOMContentLoaded',function(){var isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0);if(!isTouch)return;var bar=document.createElement('div');bar.id='sl-land-bar';bar.innerHTML='<span id="sl-land-msg">横屏游玩视野更佳</span><button id="sl-land-btn">↻ 一键全屏横屏</button><button id="sl-land-close">×</button>';document.body.appendChild(bar);var mini=document.createElement('button');mini.id='sl-fs-mini';mini.textContent='⛶';mini.title='全屏';mini.setAttribute('aria-label','全屏');document.body.appendChild(mini);var dismissed=false;function isFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}function updateUI(){var portrait=window.innerHeight>window.innerWidth;bar.style.display=(portrait&&!dismissed)?'flex':'none';var canFs=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);mini.style.display=(!portrait&&canFs&&!isFs())?'block':'none';}async function enterLandscape(){try{var el=document.documentElement;if(el.requestFullscreen){await el.requestFullscreen();}else if(el.webkitRequestFullscreen){el.webkitRequestFullscreen();}}catch(e){}try{if(screen.orientation&&screen.orientation.lock){await screen.orientation.lock('landscape');setTimeout(function(){window.dispatchEvent(new Event('resize'));updateUI();},220);return;}}catch(e){}document.getElementById('sl-land-msg').textContent='请关闭手机「竖屏锁定」后横握体验';setTimeout(function(){window.dispatchEvent(new Event('resize'));updateUI();},220);}document.getElementById('sl-land-btn').addEventListener('click',enterLandscape);mini.addEventListener('click',enterLandscape);document.getElementById('sl-land-close').addEventListener('click',function(){dismissed=true;bar.style.display='none';});window.addEventListener('resize',updateUI);window.addEventListener('orientationchange',function(){setTimeout(function(){window.dispatchEvent(new Event('resize'));updateUI();},150);setTimeout(function(){window.dispatchEvent(new Event('resize'));updateUI();},400);});document.addEventListener('fullscreenchange',updateUI);updateUI();});</script>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script>
+(() => {
+    const chunks = {"index.pck": ["f87e090b0ef61b4cce87a8cf.bin", "33c47744b8e563b981cb2c51.bin"], "index.wasm": ["b94fd2b0c2dbeab0deaaf497.bin", "6078ca09df4707ee83d2108f.bin"]};
+    const request = window.fetch.bind(window);
+    window.fetch = async (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : input, document.baseURI);
+        const key = url.pathname.split('/').pop();
+        if (url.origin !== location.origin || !Object.hasOwn(chunks, key)) {
+            return request(input, options);
+        }
+        const files = chunks[key].slice();
+        const body = new ReadableStream({
+            async pull(controller) {
+                const file = files.shift();
+                const response = await request(new URL(file, url), options);
+                if (!response.ok) throw new Error(file + ' HTTP ' + response.status);
+                controller.enqueue(new Uint8Array(await response.arrayBuffer()));
+                if (!files.length) controller.close();
+            }
+        });
+        const type = key.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+        return new Response(body, {headers: {'Content-Type': type}});
+    };
+})();
+</script>
+<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":34098304,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
